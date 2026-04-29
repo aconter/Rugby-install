@@ -1,0 +1,83 @@
+name: Provision Machine
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_ip:
+        description: 'IP de la machine cible (ex: 192.168.1.42)'
+        required: true
+        type: string
+      target_user:
+        description: 'Utilisateur SSH sur la machine cible'
+        required: true
+        default: 'almalinux'
+        type: string
+      tags:
+        description: 'Rôles à jouer (vide = tous)'
+        required: false
+        default: ''
+        type: string
+        # Exemples : "system,podman" ou "images" ou vide pour tout
+
+# Un seul provisioning à la fois pour éviter les conflits
+concurrency:
+  group: provision-${{ inputs.target_ip }}
+  cancel-in-progress: false
+
+jobs:
+  provision:
+    name: Provision ${{ inputs.target_ip }}
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout du repo
+        uses: actions/checkout@v4
+
+      # --- SSH : clé pour se connecter à la machine cible ---
+      - name: Configurer la clé SSH de déploiement
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.DEPLOY_SSH_PRIVATE_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H "${{ inputs.target_ip }}" >> ~/.ssh/known_hosts 2>/dev/null
+
+      # --- Ansible sur le runner GitHub ---
+      - name: Installer Ansible
+        run: |
+          pip install --quiet ansible
+          ansible-galaxy collection install containers.podman community.general --quiet
+
+      # --- Inventaire dynamique avec l'IP fournie ---
+      - name: Créer l'inventaire dynamique
+        run: |
+          cat > /tmp/inventory.ini << EOF
+          [rugby_machines]
+          ${{ inputs.target_ip }} \
+            ansible_user=${{ inputs.target_user }} \
+            ansible_ssh_private_key_file=~/.ssh/deploy_key \
+            ansible_ssh_common_args='-o StrictHostKeyChecking=no'
+          EOF
+
+      # --- Lancer le playbook sur la machine distante ---
+      - name: Lancer le playbook Ansible
+        run: |
+          TAGS_ARG=""
+          if [ -n "${{ inputs.tags }}" ]; then
+            TAGS_ARG="--tags ${{ inputs.tags }}"
+          fi
+
+          ansible-playbook ansible/site.yml \
+            --inventory /tmp/inventory.ini \
+            --extra-vars "target_hosts=rugby_machines" \
+            --extra-vars "script_dir=${{ github.workspace }}" \
+            --extra-vars "rugby_git_ssh_private_key=${{ secrets.RUGBY_GIT_SSH_PRIVATE_KEY }}" \
+            $TAGS_ARG \
+            -v
+        env:
+          ANSIBLE_HOST_KEY_CHECKING: "False"
+          ANSIBLE_STDOUT_CALLBACK: yaml
+
+      # --- Nettoyage des clés en mémoire ---
+      - name: Nettoyer les clés SSH
+        if: always()
+        run: rm -f ~/.ssh/deploy_key

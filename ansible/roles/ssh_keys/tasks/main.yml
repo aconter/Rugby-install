@@ -1,0 +1,66 @@
+---
+- name: Créer le répertoire .ssh
+  ansible.builtin.file:
+    path: "{{ ansible_env.HOME }}/.ssh"
+    state: directory
+    mode: "0700"
+
+# --- Mode distant : la clé privée est injectée depuis le secret GitHub ---
+- name: Déployer la clé privée git (provisioning distant)
+  ansible.builtin.copy:
+    content: "{{ rugby_git_ssh_private_key }}"
+    dest: "{{ ssh_key }}"
+    mode: "0600"
+  when: rugby_git_ssh_private_key | length > 0
+  no_log: true
+
+# --- Mode local : la clé existe déjà (générée par 01_ssh.sh) ---
+- name: Vérifier que la clé locale existe (bootstrap local)
+  ansible.builtin.stat:
+    path: "{{ ssh_key }}"
+  register: local_key_stat
+  when: rugby_git_ssh_private_key | length == 0
+
+- name: Échouer si aucune clé disponible
+  ansible.builtin.fail:
+    msg: >
+      Aucune clé SSH disponible.
+      En local : lancer 01_ssh.sh d'abord.
+      En distant : passer rugby_git_ssh_private_key via extra-vars.
+  when:
+    - rugby_git_ssh_private_key | length == 0
+    - not local_key_stat.stat.exists
+
+# --- Config SSH commune ---
+- name: Configurer SSH pour GitHub
+  ansible.builtin.blockinfile:
+    path: "{{ ansible_env.HOME }}/.ssh/config"
+    create: true
+    mode: "0600"
+    marker: "# {mark} Rugby AI GitHub config"
+    block: |
+      Host rugby-ai-github
+          HostName github.com
+          User git
+          IdentityFile {{ ssh_key }}
+          IdentitiesOnly yes
+
+- name: Ajouter github.com aux known_hosts
+  ansible.builtin.known_hosts:
+    name: github.com
+    key: "{{ lookup('pipe', 'ssh-keyscan -t ed25519 github.com 2>/dev/null') }}"
+    path: "{{ ansible_env.HOME }}/.ssh/known_hosts"
+    state: present
+  failed_when: false
+
+- name: Tester la connexion GitHub
+  ansible.builtin.command: ssh -i {{ ssh_key }} -o StrictHostKeyChecking=no git@github.com
+  register: ssh_test
+  changed_when: false
+  failed_when: ssh_test.rc not in [0, 1]
+
+- name: Vérifier l'authentification GitHub
+  ansible.builtin.assert:
+    that: "'successfully authenticated' in ssh_test.stderr"
+    fail_msg: "Connexion GitHub échouée — vérifier que la clé publique est bien enregistrée sur github.com/settings/ssh"
+    success_msg: "Connexion GitHub OK pour {{ github_user }}"

@@ -1,0 +1,105 @@
+---
+- name: Mise à jour initiale du système
+  ansible.builtin.dnf:
+    name: "*"
+    state: latest
+  become: true
+
+- name: Installer EPEL
+  ansible.builtin.dnf:
+    name: epel-release
+    state: present
+  become: true
+
+- name: Activer le dépôt CRB
+  community.general.ini_file:
+    path: /etc/dnf/dnf.conf
+    section: main
+    option: enabled
+    value: "1"
+    backup: false
+  become: true
+  failed_when: false
+
+- name: Activer CRB via dnf config-manager
+  ansible.builtin.command: dnf config-manager --set-enabled crb
+  become: true
+  changed_when: false
+  failed_when: false
+
+- name: Ajouter RPM Fusion (pour ffmpeg)
+  ansible.builtin.dnf:
+    name: "https://mirrors.rpmfusion.org/free/el/rpmfusion-free-release-{{ rpmfusion_el_version }}.noarch.rpm"
+    state: present
+    disable_gpg_check: true
+  become: true
+  failed_when: false
+
+- name: Installer les packages essentiels
+  ansible.builtin.dnf:
+    name:
+      - git
+      - curl
+      - wget
+      - vim
+      - htop
+      - python3.12
+      - python3.12-pip
+      - python3.12-devel
+      - gcc
+      - gcc-c++
+      - cmake
+      - mesa-libGL
+      - glib2-devel
+      - lm_sensors
+      - sysbench
+    state: present
+  become: true
+
+- name: Installer ffmpeg
+  ansible.builtin.dnf:
+    name:
+      - ffmpeg
+      - ffmpeg-devel
+    state: present
+  become: true
+  failed_when: false
+
+- name: Définir python3.12 comme python3 par défaut
+  community.general.alternatives:
+    name: python3
+    path: /usr/bin/python3.12
+    priority: 1
+  become: true
+  failed_when: false
+
+- name: Détecter la présence d'un GPU NVIDIA
+  ansible.builtin.command: lspci
+  register: lspci_output
+  changed_when: false
+
+- name: Ajouter le dépôt CUDA NVIDIA
+  ansible.builtin.get_url:
+    url: "https://developer.download.nvidia.com/compute/cuda/repos/{{ cuda_rhel_version }}/x86_64/cuda-{{ cuda_rhel_version }}.repo"
+    dest: /etc/yum.repos.d/cuda.repo
+    mode: "0644"
+  become: true
+  when: "'nvidia' in lspci_output.stdout | lower"
+  failed_when: false
+
+- name: Installer CUDA et driver NVIDIA
+  ansible.builtin.dnf:
+    name:
+      - cuda-toolkit
+      - nvidia-driver
+    state: present
+  become: true
+  when: "'nvidia' in lspci_output.stdout | lower"
+  failed_when: false
+
+- name: Résumé système
+  ansible.builtin.debug:
+    msg:
+      - "OS      : {{ ansible_distribution }} {{ ansible_distribution_version }}"
+      - "Python  : disponible"
+      - "GPU     : {{ 'NVIDIA détecté' if 'nvidia' in lspci_output.stdout | lower else 'CPU seul' }}"

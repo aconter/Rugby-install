@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# bootstrap.sh — Installation complète Rugby AI sur AlmaLinux 10
+# bootstrap.sh — Bootstrap LOCAL sur AlmaLinux 10
+# Pour un provisioning distant depuis GitHub, utiliser provision.yml
 # Usage : bash bootstrap.sh
 
 set -euo pipefail
@@ -16,7 +17,8 @@ export SCRIPT_DIR info success warn error
 
 echo ""
 echo "╔══════════════════════════════════════════════════╗"
-echo "║         Rugby AI — Bootstrap AlmaLinux 10        ║"
+echo "║      Rugby AI — Bootstrap local AlmaLinux 10     ║"
+echo "║  (provisioning distant → GitHub Actions)         ║"
 echo "╚══════════════════════════════════════════════════╝"
 echo ""
 
@@ -26,19 +28,26 @@ if ! grep -q "AlmaLinux" /etc/os-release 2>/dev/null; then
     [[ "$confirm" == "oui" ]] || error "Installation annulée."
 fi
 
-# --- Étape 1 : Bash (obligatoire avant Ansible) ---
-source "${SCRIPT_DIR}/modules/00_system.sh"   # packages + Ansible
-source "${SCRIPT_DIR}/modules/01_ssh.sh"       # clé SSH + enregistrement GitHub
+# Étape 1 bash : installe les packages + Ansible (bootstrapper lui-même)
+source "${SCRIPT_DIR}/modules/00_system.sh"
 
-# --- Étape 2 : Ansible prend le relais ---
-info "Lancement du playbook Ansible..."
+# Étape 2 bash : génère la clé SSH et pause GitHub
+# (en distant cette étape est remplacée par le secret RUGBY_GIT_SSH_PRIVATE_KEY)
+source "${SCRIPT_DIR}/modules/01_ssh.sh"
+
+# Étape 3 : Ansible prend le relais (connexion locale)
+info "Lancement du playbook Ansible (mode local)..."
 echo ""
 
 ansible-playbook \
     "${SCRIPT_DIR}/ansible/site.yml" \
     --inventory "${SCRIPT_DIR}/ansible/inventory/localhost.ini" \
-    --extra-vars "script_dir=${SCRIPT_DIR}" \
+    --extra-vars "target_hosts=local script_dir=${SCRIPT_DIR}" \
+    --skip-tags system \
     -v
+
+# Le tag system est skippé ici car 00_system.sh l'a déjà fait en bash
+# En distant (provision.yml), le rôle system tourne normalement via Ansible
 
 echo ""
 echo "╔══════════════════════════════════════════════════╗"

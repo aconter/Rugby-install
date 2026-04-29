@@ -1,0 +1,3 @@
+---
+rpmfusion_el_version: "10"
+cuda_rhel_version: "rhel10"
