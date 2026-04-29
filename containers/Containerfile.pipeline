@@ -1,0 +1,54 @@
+# Containerfile.pipeline — Rugby AI pipeline YOLO + tracking + stats
+# Base : AlmaLinux 10 officielle
+FROM docker.io/almalinux:10
+
+LABEL description="Rugby AI — Pipeline analyse vidéo"
+LABEL maintainer="aconter"
+
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PATH="/usr/local/cuda/bin:${PATH}" \
+    LD_LIBRARY_PATH="/usr/local/cuda/lib64:${LD_LIBRARY_PATH:-}"
+
+# Dépendances système
+RUN dnf install -y epel-release && \
+    dnf config-manager --set-enabled crb 2>/dev/null || true && \
+    dnf install -y \
+        python3.12 \
+        python3.12-pip \
+        python3.12-devel \
+        gcc \
+        gcc-c++ \
+        cmake \
+        mesa-libGL \
+        glib2 \
+        libgomp \
+        git \
+        wget && \
+    dnf clean all && \
+    rm -rf /var/cache/dnf
+
+# ffmpeg via RPM Fusion
+RUN dnf install -y \
+    "https://mirrors.rpmfusion.org/free/el/rpmfusion-free-release-10.noarch.rpm" \
+    2>/dev/null || true && \
+    dnf install -y ffmpeg 2>/dev/null || \
+    echo "ffmpeg non disponible — certaines fonctions vidéo seront limitées" && \
+    dnf clean all && rm -rf /var/cache/dnf
+
+WORKDIR /app
+
+# Dépendances Python — couche séparée pour le cache
+COPY requirements-pipeline.txt .
+RUN python3.12 -m pip install --upgrade pip && \
+    python3.12 -m pip install -r requirements-pipeline.txt
+
+# Répertoires de données (montés via volumes à l'exécution)
+RUN mkdir -p /data/raw_videos /data/tagged /data/outputs /models /app/config
+
+# Le code source est monté via volume en développement
+# En production : COPY src/ ./src/
+
+ENTRYPOINT ["python3.12"]
+CMD ["--help"]

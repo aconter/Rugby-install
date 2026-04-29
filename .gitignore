@@ -1,0 +1,12 @@
+# Clés SSH — JAMAIS dans Git
+*.pem
+*.key
+id_rsa*
+id_ed25519*
+
+# Logs
+*.log
+
+# OS
+.DS_Store
+Thumbs.db
