@@ -74,7 +74,22 @@ else
     info "Pas de GPU NVIDIA — pipeline en mode CPU (normal sur T490 sans MX250)"
 fi
 
+# Ansible core (le reste du bootstrap est en Ansible)
+if ! command -v ansible &>/dev/null; then
+    info "Installation d'ansible-core..."
+    sudo dnf install -y ansible-core
+fi
+
+# Collections Ansible nécessaires
+info "Installation des collections Ansible..."
+ansible-galaxy collection install \
+    containers.podman \
+    community.general \
+    --force-with-deps \
+    2>/dev/null || true
+
 success "[0/5] Système prêt"
 echo "  Python  : $(python3.12 --version)"
 echo "  Git     : $(git --version)"
+echo "  Ansible : $(ansible --version | head -1)"
 echo "  ffmpeg  : $(ffmpeg -version 2>&1 | head -1 | cut -d' ' -f1-3)"

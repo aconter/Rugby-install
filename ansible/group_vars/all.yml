@@ -1,0 +1,30 @@
+---
+# Variables globales Rugby AI
+
+github_user: aconter
+
+repos:
+  rugby_ai:
+    url: "git@github.com:{{ github_user }}/rugby-ai.git"
+    dest: "{{ ansible_env.HOME }}/rugby-ai"
+  rugby_ai_config:
+    url: "git@github.com:{{ github_user }}/rugby-ai-config.git"
+    dest: "{{ ansible_env.HOME }}/rugby-ai-config"
+    optional: true
+
+ssh_key: "{{ ansible_env.HOME }}/.ssh/rugby_ai_ed25519"
+
+podman_images:
+  - name: rugby-ai/pipeline
+    tag: latest
+    containerfile: "{{ script_dir }}/containers/Containerfile.pipeline"
+  - name: rugby-ai/dashboard
+    tag: latest
+    containerfile: "{{ script_dir }}/containers/Containerfile.dashboard"
+
+data_dirs:
+  - "{{ ansible_env.HOME }}/rugby-videos"
+  - "{{ ansible_env.HOME }}/rugby-ai/data/tagged"
+  - "{{ ansible_env.HOME }}/rugby-ai/data/outputs"
+  - "{{ ansible_env.HOME }}/rugby-ai/models"
+  - "{{ ansible_env.HOME }}/rugby-ai-config"

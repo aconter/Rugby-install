@@ -1,0 +1,53 @@
+name: Lint & Validate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+
+  lint-ansible:
+    name: Ansible Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Installer ansible-lint
+        run: pip install ansible-lint
+
+      - name: Installer les collections requises
+        run: ansible-galaxy collection install containers.podman community.general
+
+      - name: Linter les playbooks
+        run: ansible-lint ansible/site.yml
+
+  lint-shell:
+    name: Shell Lint (shellcheck)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: shellcheck sur les scripts bash
+        uses: ludeeus/action-shellcheck@master
+        with:
+          scandir: '.'
+          severity: warning
+
+  validate-containerfiles:
+    name: Validate Containerfiles
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Installer hadolint
+        run: |
+          wget -qO /usr/local/bin/hadolint \
+            https://github.com/hadolint/hadolint/releases/latest/download/hadolint-Linux-x86_64
+          chmod +x /usr/local/bin/hadolint
+
+      - name: Linter les Containerfiles
+        run: |
+          hadolint containers/Containerfile.pipeline
+          hadolint containers/Containerfile.dashboard

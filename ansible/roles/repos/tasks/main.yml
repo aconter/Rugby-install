@@ -1,0 +1,33 @@
+---
+- name: Cloner rugby-ai
+  ansible.builtin.git:
+    repo: "{{ repos.rugby_ai.url }}"
+    dest: "{{ repos.rugby_ai.dest }}"
+    accept_hostkey: "{{ git_accept_hostkey }}"
+    key_file: "{{ ssh_key }}"
+    update: true
+    version: main
+
+- name: Cloner rugby-ai-config
+  ansible.builtin.git:
+    repo: "{{ repos.rugby_ai_config.url }}"
+    dest: "{{ repos.rugby_ai_config.dest }}"
+    accept_hostkey: "{{ git_accept_hostkey }}"
+    key_file: "{{ ssh_key }}"
+    update: true
+    version: main
+  ignore_errors: "{{ repos.rugby_ai_config.optional }}"
+
+- name: Créer les répertoires de données
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0755"
+  loop: "{{ data_dirs }}"
+
+- name: Lien symbolique raw_videos → ~/rugby-videos
+  ansible.builtin.file:
+    src: "{{ ansible_env.HOME }}/rugby-videos"
+    dest: "{{ ansible_env.HOME }}/rugby-ai/data/raw_videos"
+    state: link
+    force: true

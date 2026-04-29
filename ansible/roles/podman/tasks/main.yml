@@ -1,0 +1,64 @@
+---
+- name: Installer Podman et podman-compose
+  ansible.builtin.dnf:
+    name:
+      - podman
+      - podman-compose
+    state: present
+  become: true
+
+- name: Vérifier les entrées subuid pour l'utilisateur courant
+  ansible.builtin.command: grep -c "^{{ ansible_user_id }}:" /etc/subuid
+  register: subuid_check
+  changed_when: false
+  failed_when: false
+
+- name: Configurer subuid/subgid pour le mode rootless
+  ansible.builtin.command: >
+    usermod
+    --add-subuids {{ podman_subuid_start }}-{{ podman_subuid_start + podman_subuid_count - 1 }}
+    --add-subgids {{ podman_subuid_start }}-{{ podman_subuid_start + podman_subuid_count - 1 }}
+    {{ ansible_user_id }}
+  become: true
+  when: subuid_check.rc != 0 or subuid_check.stdout | int == 0
+  notify: Migrate podman storage
+
+- name: Créer le répertoire de config containers utilisateur
+  ansible.builtin.file:
+    path: "{{ ansible_env.HOME }}/.config/containers"
+    state: directory
+    mode: "0700"
+
+- name: Configurer les registries Podman
+  ansible.builtin.copy:
+    dest: "{{ ansible_env.HOME }}/.config/containers/registries.conf"
+    content: |
+      [registries.search]
+      registries = ['docker.io', 'quay.io', 'registry.access.redhat.com']
+    mode: "0644"
+
+- name: Activer le socket Podman utilisateur
+  ansible.builtin.systemd:
+    name: podman.socket
+    enabled: true
+    state: started
+    scope: user
+  failed_when: false
+
+- name: Ajouter alias docker → podman dans .bashrc
+  ansible.builtin.lineinfile:
+    path: "{{ ansible_env.HOME }}/.bashrc"
+    line: "alias docker=podman"
+    create: true
+    mode: "0644"
+
+- name: Tester Podman rootless
+  ansible.builtin.command: podman run --rm docker.io/library/alpine echo "podman ok"
+  register: podman_test
+  changed_when: false
+  retries: 2
+  delay: 3
+
+- name: Afficher le résultat du test Podman
+  ansible.builtin.debug:
+    msg: "Podman rootless OK — {{ podman_test.stdout }}"

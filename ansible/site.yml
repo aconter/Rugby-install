@@ -1,0 +1,20 @@
+---
+# site.yml — Playbook principal Rugby AI
+# Lance les rôles dans l'ordre sur localhost
+
+- name: Rugby AI — Provisioning complet
+  hosts: local
+  gather_facts: true
+
+  roles:
+    - role: podman
+      tags: podman
+
+    - role: repos
+      tags: repos
+
+    - role: images
+      tags: images
+
+    - role: verify
+      tags: verify

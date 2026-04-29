@@ -1,0 +1,4 @@
+---
+- name: Migrate podman storage
+  ansible.builtin.command: podman system migrate
+  changed_when: true
