@@ -34,12 +34,16 @@ jobs:
         uses: actions/checkout@v4
 
       # --- SSH : clé pour se connecter à la machine cible ---
+      # Les secrets multilignes doivent passer par env vars, pas ${{ }} directement
       - name: Configurer la clé SSH de déploiement
+        env:
+          DEPLOY_KEY: ${{ secrets.DEPLOY_SSH_PRIVATE_KEY }}
         run: |
           mkdir -p ~/.ssh
-          echo "${{ secrets.DEPLOY_SSH_PRIVATE_KEY }}" > ~/.ssh/deploy_key
+          chmod 700 ~/.ssh
+          printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
-          ssh-keyscan -H "${{ inputs.target_ip }}" >> ~/.ssh/known_hosts 2>/dev/null
+          ssh-keyscan -H "${{ inputs.target_ip }}" >> ~/.ssh/known_hosts 2>/dev/null || true
 
       # --- Ansible sur le runner GitHub ---
       - name: Installer Ansible
@@ -52,14 +56,15 @@ jobs:
         run: |
           cat > /tmp/inventory.ini << EOF
           [rugby_machines]
-          ${{ inputs.target_ip }} \
-            ansible_user=${{ inputs.target_user }} \
-            ansible_ssh_private_key_file=~/.ssh/deploy_key \
-            ansible_ssh_common_args='-o StrictHostKeyChecking=no'
+          ${{ inputs.target_ip }} ansible_user=${{ inputs.target_user }} ansible_ssh_private_key_file=~/.ssh/deploy_key ansible_ssh_common_args='-o StrictHostKeyChecking=no'
           EOF
 
       # --- Lancer le playbook sur la machine distante ---
       - name: Lancer le playbook Ansible
+        env:
+          ANSIBLE_HOST_KEY_CHECKING: "False"
+          ANSIBLE_STDOUT_CALLBACK: yaml
+          RUGBY_GIT_KEY: ${{ secrets.RUGBY_GIT_SSH_PRIVATE_KEY }}
         run: |
           TAGS_ARG=""
           if [ -n "${{ inputs.tags }}" ]; then
@@ -70,12 +75,9 @@ jobs:
             --inventory /tmp/inventory.ini \
             --extra-vars "target_hosts=rugby_machines" \
             --extra-vars "script_dir=${{ github.workspace }}" \
-            --extra-vars "ssh_keys_rugby_git_ssh_private_key=${{ secrets.RUGBY_GIT_SSH_PRIVATE_KEY }}" \
+            --extra-vars "ssh_keys_rugby_git_ssh_private_key=${RUGBY_GIT_KEY}" \
             $TAGS_ARG \
             -v
-        env:
-          ANSIBLE_HOST_KEY_CHECKING: "False"
-          ANSIBLE_STDOUT_CALLBACK: yaml
 
       # --- Nettoyage des clés en mémoire ---
       - name: Nettoyer les clés SSH
