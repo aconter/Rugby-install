@@ -4,11 +4,21 @@ on:
   workflow_dispatch:
     inputs:
       tags:
-        description: 'Rôles à jouer (vide = tous)'
+        description: 'Rôles à jouer (vide = tous sauf cvat)'
         required: false
         default: ''
         type: string
         # Exemples : "system,podman" ou "images" ou vide pour tout
+      install_cvat:
+        description: 'Installer CVAT (outil annotation vidéo)'
+        required: false
+        default: false
+        type: boolean
+      cvat_password:
+        description: 'Mot de passe admin CVAT (si install_cvat coché)'
+        required: false
+        default: ''
+        type: string
 
 # Un seul provisioning à la fois
 concurrency:
@@ -35,12 +45,9 @@ jobs:
         env:
           RUGBY_GIT_KEY: ${{ secrets.RUGBY_GIT_SSH_PRIVATE_KEY }}
         run: |
-          # Écrire la clé dans un fichier en préservant les sauts de ligne
           printf '%s\n' "$RUGBY_GIT_KEY" > /tmp/rugby_git_key.pem
           chmod 600 /tmp/rugby_git_key.pem
-          # Vérifier que la clé est valide avant de continuer
           ssh-keygen -y -f /tmp/rugby_git_key.pem > /dev/null
-          # Générer un fichier vars JSON — seule façon fiable de passer une clé multi-lignes à Ansible
           python3 -c "
           import json
           key = open('/tmp/rugby_git_key.pem').read()
@@ -54,9 +61,19 @@ jobs:
           ANSIBLE_STDOUT_CALLBACK: ansible.builtin.default
           ANSIBLE_CALLBACK_RESULT_FORMAT: yaml
         run: |
-          TAGS_ARG=""
+          # Tags : si vide on joue tout sauf cvat ; si install_cvat coché on ajoute cvat
           if [ -n "${{ inputs.tags }}" ]; then
             TAGS_ARG="--tags ${{ inputs.tags }}"
+          elif [ "${{ inputs.install_cvat }}" = "true" ]; then
+            TAGS_ARG="--tags system,ssh_keys,podman,repos,images,runner,verify,cvat"
+          else
+            TAGS_ARG="--tags system,ssh_keys,podman,repos,images,runner,verify"
+          fi
+
+          # Extra-vars CVAT si demandé
+          CVAT_VARS=""
+          if [ "${{ inputs.install_cvat }}" = "true" ] && [ -n "${{ inputs.cvat_password }}" ]; then
+            CVAT_VARS="--extra-vars cvat_superuser_password=${{ inputs.cvat_password }}"
           fi
 
           ansible-playbook ansible/site.yml \
@@ -64,6 +81,7 @@ jobs:
             --extra-vars "target_hosts=local" \
             --extra-vars "script_dir=${{ github.workspace }}" \
             --extra-vars "@/tmp/ansible_ssh_vars.json" \
+            $CVAT_VARS \
             $TAGS_ARG \
             -v
 
