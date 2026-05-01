@@ -31,9 +31,25 @@ jobs:
           fi
           ansible-galaxy collection install containers.podman community.general
 
-      - name: Lancer le playbook Ansible (localhost)
+      - name: Préparer les vars Ansible (clé SSH)
         env:
           RUGBY_GIT_KEY: ${{ secrets.RUGBY_GIT_SSH_PRIVATE_KEY }}
+        run: |
+          # Écrire la clé dans un fichier en préservant les sauts de ligne
+          printf '%s\n' "$RUGBY_GIT_KEY" > /tmp/rugby_git_key.pem
+          chmod 600 /tmp/rugby_git_key.pem
+          # Vérifier que la clé est valide avant de continuer
+          ssh-keygen -y -f /tmp/rugby_git_key.pem > /dev/null
+          # Générer un fichier vars JSON — seule façon fiable de passer une clé multi-lignes à Ansible
+          python3 -c "
+          import json
+          key = open('/tmp/rugby_git_key.pem').read()
+          print(json.dumps({'ssh_keys_rugby_git_ssh_private_key': key}))
+          " > /tmp/ansible_ssh_vars.json
+          chmod 600 /tmp/ansible_ssh_vars.json
+
+      - name: Lancer le playbook Ansible (localhost)
+        env:
           ANSIBLE_HOST_KEY_CHECKING: "False"
           ANSIBLE_STDOUT_CALLBACK: ansible.builtin.default
           ANSIBLE_CALLBACK_RESULT_FORMAT: yaml
@@ -47,6 +63,10 @@ jobs:
             --inventory ansible/inventory/localhost.ini \
             --extra-vars "target_hosts=local" \
             --extra-vars "script_dir=${{ github.workspace }}" \
-            --extra-vars "ssh_keys_rugby_git_ssh_private_key=${RUGBY_GIT_KEY}" \
+            --extra-vars "@/tmp/ansible_ssh_vars.json" \
             $TAGS_ARG \
             -v
+
+      - name: Nettoyer les fichiers temporaires
+        if: always()
+        run: rm -f /tmp/rugby_git_key.pem /tmp/ansible_ssh_vars.json
