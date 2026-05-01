@@ -63,7 +63,8 @@ jobs:
       - name: Lancer le playbook Ansible
         env:
           ANSIBLE_HOST_KEY_CHECKING: "False"
-          ANSIBLE_STDOUT_CALLBACK: yaml
+          ANSIBLE_STDOUT_CALLBACK: ansible.builtin.default
+          ANSIBLE_CALLBACK_RESULT_FORMAT: yaml
           RUGBY_GIT_KEY: ${{ secrets.RUGBY_GIT_SSH_PRIVATE_KEY }}
         run: |
           TAGS_ARG=""
