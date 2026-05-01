@@ -49,7 +49,7 @@ jobs:
       - name: Installer Ansible
         run: |
           pip install --quiet ansible
-          ansible-galaxy collection install containers.podman community.general --quiet
+          ansible-galaxy collection install containers.podman community.general
 
       # --- Inventaire dynamique avec l'IP fournie ---
       - name: Créer l'inventaire dynamique
