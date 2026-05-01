@@ -3,20 +3,24 @@
   ansible.builtin.git:
     repo: "{{ repos.rugby_ai.url }}"
     dest: "{{ repos.rugby_ai.dest }}"
-    accept_hostkey: "{{ git_accept_hostkey }}"
+    accept_hostkey: "{{ repos_git_accept_hostkey }}"
     key_file: "{{ ssh_key }}"
     update: true
     version: main
 
-- name: Cloner rugby-ai-config
+- name: Cloner rugby-ai-config (optionnel)
   ansible.builtin.git:
     repo: "{{ repos.rugby_ai_config.url }}"
     dest: "{{ repos.rugby_ai_config.dest }}"
-    accept_hostkey: "{{ git_accept_hostkey }}"
+    accept_hostkey: "{{ repos_git_accept_hostkey }}"
     key_file: "{{ ssh_key }}"
     update: true
     version: main
-  ignore_errors: "{{ repos.rugby_ai_config.optional }}"
+  register: repos_clone_config_result
+  failed_when:
+    - repos_clone_config_result.failed is defined
+    - repos_clone_config_result.failed
+    - not (repos.rugby_ai_config.optional | default(false))
 
 - name: Créer les répertoires de données
   ansible.builtin.file:

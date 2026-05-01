@@ -1,14 +1,14 @@
 ---
 - name: Vérifier les binaires essentiels
   ansible.builtin.command: "{{ item.cmd }}"
-  register: bin_check
+  register: verify_bin_check
   changed_when: false
   loop:
-    - { name: Python 3.12, cmd: "python3.12 --version" }
-    - { name: Git,         cmd: "git --version" }
-    - { name: ffmpeg,      cmd: "ffmpeg -version" }
-    - { name: Podman,      cmd: "podman --version" }
-    - { name: Ansible,     cmd: "ansible --version" }
+    - {name: "Python 3.12", cmd: "python3.12 --version"}
+    - {name: "Git", cmd: "git --version"}
+    - {name: "ffmpeg", cmd: "ffmpeg -version"}
+    - {name: "Podman", cmd: "podman --version"}
+    - {name: "Ansible", cmd: "ansible --version"}
   loop_control:
     label: "{{ item.name }}"
 
@@ -22,7 +22,7 @@
 - name: Vérifier les repos clonés
   ansible.builtin.stat:
     path: "{{ item }}"
-  register: repo_stat
+  register: verify_repo_stat
   loop:
     - "{{ repos.rugby_ai.dest }}/.git"
     - "{{ ansible_env.HOME }}/rugby-videos"
@@ -34,7 +34,7 @@
     that: item.stat.exists
     fail_msg: "Manquant : {{ item.item }}"
     success_msg: "OK : {{ item.item }}"
-  loop: "{{ repo_stat.results }}"
+  loop: "{{ verify_repo_stat.results }}"
   loop_control:
     label: "{{ item.item }}"
 
@@ -42,9 +42,9 @@
   ansible.builtin.command: >
     podman run --rm rugby-ai/pipeline:latest
     python3.12 -c "import torch; import cv2; from ultralytics import YOLO; print('imports OK')"
-  register: import_test
+  register: verify_import_test
   changed_when: false
-  failed_when: import_test.rc != 0
+  failed_when: verify_import_test.rc != 0
 
 - name: Collecter les infos système
   ansible.builtin.setup:
@@ -61,7 +61,7 @@
       - "  OS      : {{ ansible_distribution }} {{ ansible_distribution_version }}"
       - "  CPU     : {{ ansible_processor[2] | default('n/a') }}"
       - "  RAM     : {{ (ansible_memtotal_mb / 1024) | round(1) }} Go"
-      - "  Python  : {{ import_test.stdout }}"
+      - "  Python  : {{ verify_import_test.stdout }}"
       - "  Repo    : {{ repos.rugby_ai.dest }}"
       - "  Vidéos  : {{ ansible_env.HOME }}/rugby-videos"
       - "════════════════════════════════════════"

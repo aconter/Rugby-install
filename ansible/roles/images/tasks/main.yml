@@ -1,7 +1,7 @@
 ---
 - name: Vérifier les images existantes
   ansible.builtin.command: podman image exists {{ item.name }}:{{ item.tag }}
-  register: image_exists
+  register: images_image_exists
   changed_when: false
   failed_when: false
   loop: "{{ podman_images }}"
@@ -17,16 +17,16 @@
       file: "{{ item.item.containerfile }}"
       cache: true
     state: build
-  loop: "{{ image_exists.results }}"
+  loop: "{{ images_image_exists.results }}"
   loop_control:
     label: "{{ item.item.name }}:{{ item.item.tag }}"
   when: item.rc != 0 or images_force_rebuild
-  register: build_result
+  register: images_build_result
 
 - name: Résumé des images construites
   ansible.builtin.debug:
     msg: "Image construite : {{ item.item.item.name }}:{{ item.item.item.tag }}"
-  loop: "{{ build_result.results }}"
+  loop: "{{ images_build_result.results }}"
   loop_control:
     label: "{{ item.item.item.name }}"
   when: item.changed is defined and item.changed

@@ -70,7 +70,7 @@ jobs:
             --inventory /tmp/inventory.ini \
             --extra-vars "target_hosts=rugby_machines" \
             --extra-vars "script_dir=${{ github.workspace }}" \
-            --extra-vars "rugby_git_ssh_private_key=${{ secrets.RUGBY_GIT_SSH_PRIVATE_KEY }}" \
+            --extra-vars "ssh_keys_rugby_git_ssh_private_key=${{ secrets.RUGBY_GIT_SSH_PRIVATE_KEY }}" \
             $TAGS_ARG \
             -v
         env:

@@ -8,6 +8,7 @@ ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1
 
+# hadolint ignore=DL3041
 RUN dnf install -y epel-release && \
     dnf install -y python3.12 python3.12-pip && \
     dnf clean all && rm -rf /var/cache/dnf
@@ -15,6 +16,8 @@ RUN dnf install -y epel-release && \
 WORKDIR /app
 
 COPY requirements-dashboard.txt .
+
+# hadolint ignore=DL3013
 RUN python3.12 -m pip install --upgrade pip && \
     python3.12 -m pip install -r requirements-dashboard.txt
 

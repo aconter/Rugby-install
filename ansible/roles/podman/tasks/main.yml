@@ -9,7 +9,7 @@
 
 - name: Vérifier les entrées subuid pour l'utilisateur courant
   ansible.builtin.command: grep -c "^{{ ansible_user_id }}:" /etc/subuid
-  register: subuid_check
+  register: podman_subuid_check
   changed_when: false
   failed_when: false
 
@@ -20,7 +20,8 @@
     --add-subgids {{ podman_subuid_start }}-{{ podman_subuid_start + podman_subuid_count - 1 }}
     {{ ansible_user_id }}
   become: true
-  when: subuid_check.rc != 0 or subuid_check.stdout | int == 0
+  when: podman_subuid_check.rc != 0 or podman_subuid_check.stdout | int == 0
+  changed_when: podman_subuid_check.rc != 0 or podman_subuid_check.stdout | int == 0
   notify: Migrate podman storage
 
 - name: Créer le répertoire de config containers utilisateur

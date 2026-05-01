@@ -8,28 +8,28 @@
 # --- Mode distant : la clé privée est injectée depuis le secret GitHub ---
 - name: Déployer la clé privée git (provisioning distant)
   ansible.builtin.copy:
-    content: "{{ rugby_git_ssh_private_key }}"
+    content: "{{ ssh_keys_rugby_git_ssh_private_key }}"
     dest: "{{ ssh_key }}"
     mode: "0600"
-  when: rugby_git_ssh_private_key | length > 0
+  when: ssh_keys_rugby_git_ssh_private_key | length > 0
   no_log: true
 
 # --- Mode local : la clé existe déjà (générée par 01_ssh.sh) ---
 - name: Vérifier que la clé locale existe (bootstrap local)
   ansible.builtin.stat:
     path: "{{ ssh_key }}"
-  register: local_key_stat
-  when: rugby_git_ssh_private_key | length == 0
+  register: ssh_keys_local_key_stat
+  when: ssh_keys_rugby_git_ssh_private_key | length == 0
 
 - name: Échouer si aucune clé disponible
   ansible.builtin.fail:
     msg: >
       Aucune clé SSH disponible.
       En local : lancer 01_ssh.sh d'abord.
-      En distant : passer rugby_git_ssh_private_key via extra-vars.
+      En distant : passer ssh_keys_rugby_git_ssh_private_key via extra-vars.
   when:
-    - rugby_git_ssh_private_key | length == 0
-    - not local_key_stat.stat.exists
+    - ssh_keys_rugby_git_ssh_private_key | length == 0
+    - not ssh_keys_local_key_stat.stat.exists
 
 # --- Config SSH commune ---
 - name: Configurer SSH pour GitHub
@@ -55,12 +55,12 @@
 
 - name: Tester la connexion GitHub
   ansible.builtin.command: ssh -i {{ ssh_key }} -o StrictHostKeyChecking=no git@github.com
-  register: ssh_test
+  register: ssh_keys_ssh_test
   changed_when: false
-  failed_when: ssh_test.rc not in [0, 1]
+  failed_when: ssh_keys_ssh_test.rc not in [0, 1]
 
 - name: Vérifier l'authentification GitHub
   ansible.builtin.assert:
-    that: "'successfully authenticated' in ssh_test.stderr"
+    that: "'successfully authenticated' in ssh_keys_ssh_test.stderr"
     fail_msg: "Connexion GitHub échouée — vérifier que la clé publique est bien enregistrée sur github.com/settings/ssh"
     success_msg: "Connexion GitHub OK pour {{ github_user }}"

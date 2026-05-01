@@ -11,7 +11,7 @@ ENV PYTHONUNBUFFERED=1 \
     PATH="/usr/local/cuda/bin:${PATH}" \
     LD_LIBRARY_PATH="/usr/local/cuda/lib64:${LD_LIBRARY_PATH:-}"
 
-# Dépendances système
+# hadolint ignore=DL3041
 RUN dnf install -y epel-release && \
     dnf config-manager --set-enabled crb 2>/dev/null || true && \
     dnf install -y \
@@ -29,26 +29,23 @@ RUN dnf install -y epel-release && \
     dnf clean all && \
     rm -rf /var/cache/dnf
 
-# ffmpeg via RPM Fusion
+# hadolint ignore=DL3041
 RUN dnf install -y \
     "https://mirrors.rpmfusion.org/free/el/rpmfusion-free-release-10.noarch.rpm" \
     2>/dev/null || true && \
     dnf install -y ffmpeg 2>/dev/null || \
-    echo "ffmpeg non disponible — certaines fonctions vidéo seront limitées" && \
+    echo "ffmpeg non disponible" && \
     dnf clean all && rm -rf /var/cache/dnf
 
 WORKDIR /app
 
-# Dépendances Python — couche séparée pour le cache
 COPY requirements-pipeline.txt .
+
+# hadolint ignore=DL3013
 RUN python3.12 -m pip install --upgrade pip && \
     python3.12 -m pip install -r requirements-pipeline.txt
 
-# Répertoires de données (montés via volumes à l'exécution)
 RUN mkdir -p /data/raw_videos /data/tagged /data/outputs /models /app/config
-
-# Le code source est monté via volume en développement
-# En production : COPY src/ ./src/
 
 ENTRYPOINT ["python3.12"]
 CMD ["--help"]
