@@ -1,0 +1,87 @@
+---
+- name: Vérifier si le runner est déjà installé
+  ansible.builtin.stat:
+    path: "{{ runner_dir }}/config.sh"
+  register: runner_runner_installed
+
+- name: Créer le répertoire du runner
+  ansible.builtin.file:
+    path: "{{ runner_dir }}"
+    state: directory
+    mode: "0755"
+    owner: "{{ runner_user }}"
+  when: not runner_runner_installed.stat.exists
+
+- name: Télécharger le runner GitHub Actions
+  ansible.builtin.get_url:
+    url: "https://github.com/actions/runner/releases/download/v{{ runner_version }}/actions-runner-linux-x64-{{ runner_version }}.tar.gz"
+    dest: "{{ runner_dir }}/actions-runner-linux-x64.tar.gz"
+    mode: "0644"
+  when: not runner_runner_installed.stat.exists
+
+- name: Extraire le runner
+  ansible.builtin.unarchive:
+    src: "{{ runner_dir }}/actions-runner-linux-x64.tar.gz"
+    dest: "{{ runner_dir }}"
+    remote_src: true
+  when: not runner_runner_installed.stat.exists
+
+- name: Configurer le runner
+  ansible.builtin.command: >
+    {{ runner_dir }}/config.sh
+    --url {{ runner_repo_url }}
+    --token {{ runner_token }}
+    --name {{ runner_name }}
+    --labels {{ runner_labels }}
+    --unattended
+  args:
+    chdir: "{{ runner_dir }}"
+  when:
+    - not runner_runner_installed.stat.exists
+    - runner_token | length > 0
+  no_log: true
+
+- name: Corriger le contexte SELinux pour exécution depuis le home
+  community.general.sefcontext:
+    target: "{{ runner_dir }}(/.*)?"
+    setype: bin_t
+    state: present
+  become: true
+  failed_when: false
+
+- name: Appliquer le contexte SELinux
+  ansible.builtin.command: restorecon -R {{ runner_dir }}
+  become: true
+  changed_when: false
+  failed_when: false
+
+- name: Installer le service systemd du runner
+  ansible.builtin.command: "{{ runner_dir }}/svc.sh install"
+  args:
+    chdir: "{{ runner_dir }}"
+  become: true
+  when: not runner_runner_installed.stat.exists
+  register: runner_svc_install
+  changed_when: runner_svc_install.rc == 0
+
+- name: Démarrer et activer le service runner
+  ansible.builtin.systemd:
+    name: "actions.runner.{{ runner_repo_url | regex_replace('https://github.com/', '') | replace('/', '-') }}.{{ runner_name }}.service"
+    state: started
+    enabled: true
+    daemon_reload: true
+  become: true
+  failed_when: false
+
+- name: Vérifier que le runner tourne
+  ansible.builtin.command: >
+    systemctl is-active
+    actions.runner.{{ runner_repo_url | regex_replace('https://github.com/', '') | replace('/', '-') }}.{{ runner_name }}.service
+  register: runner_runner_status
+  changed_when: false
+  become: true
+  failed_when: false
+
+- name: Statut du runner
+  ansible.builtin.debug:
+    msg: "Runner GitHub Actions : {{ runner_runner_status.stdout }}"

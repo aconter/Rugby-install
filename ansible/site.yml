@@ -1,7 +1,7 @@
 ---
 # site.yml — Playbook principal Rugby AI
-# Fonctionne en local (bootstrap.sh) ET en distant (GitHub Actions → provision.yml)
-# target_hosts : "local" (défaut) ou "rugby_machines" (distant)
+# Fonctionne en local depuis le self-hosted runner (GitHub Actions)
+# target_hosts : "local" (défaut)
 
 - name: Rugby AI — Provisioning complet
   hosts: "{{ target_hosts | default('local') }}"
@@ -11,7 +11,7 @@
     - role: system      # packages AlmaLinux 10, EPEL, Python 3.12, ffmpeg
       tags: system
 
-    - role: ssh_keys    # clé SSH pour git clone (générée ou injectée)
+    - role: ssh_keys    # clé SSH pour git clone
       tags: ssh_keys
 
     - role: podman      # install rootless + config
@@ -22,6 +22,9 @@
 
     - role: images      # podman build pipeline + dashboard
       tags: images
+
+    - role: runner      # GitHub Actions self-hosted runner
+      tags: runner
 
     - role: verify      # tests de santé + résumé
       tags: verify

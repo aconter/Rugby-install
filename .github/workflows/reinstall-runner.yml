@@ -1,0 +1,65 @@
+name: Reinstall Runner
+
+# Workflow de secours — à utiliser si le runner tombe
+# Nécessite une connexion SSH temporaire (ubuntu-latest)
+on:
+  workflow_dispatch:
+    inputs:
+      target_ip:
+        description: 'IP de la machine (accès SSH temporaire)'
+        required: true
+        type: string
+      target_user:
+        description: 'Utilisateur SSH'
+        required: true
+        default: 'antoine'
+        type: string
+      runner_token:
+        description: 'Token runner GitHub (Settings → Actions → Runners → New)'
+        required: true
+        type: string
+
+jobs:
+  reinstall:
+    name: Réinstaller le runner sur ${{ inputs.target_ip }}
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configurer la clé SSH
+        env:
+          DEPLOY_KEY: ${{ secrets.DEPLOY_SSH_PRIVATE_KEY }}
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H "${{ inputs.target_ip }}" >> ~/.ssh/known_hosts 2>/dev/null || true
+
+      - name: Installer Ansible
+        run: |
+          pip install --quiet ansible
+          ansible-galaxy collection install containers.podman community.general
+
+      - name: Créer l'inventaire
+        run: |
+          cat > /tmp/inventory.ini << EOF
+          [rugby_machines]
+          ${{ inputs.target_ip }} ansible_user=${{ inputs.target_user }} ansible_ssh_private_key_file=~/.ssh/deploy_key ansible_ssh_common_args='-o StrictHostKeyChecking=no'
+          EOF
+
+      - name: Réinstaller le runner via Ansible
+        env:
+          ANSIBLE_HOST_KEY_CHECKING: "False"
+        run: |
+          ansible-playbook ansible/site.yml \
+            --inventory /tmp/inventory.ini \
+            --extra-vars "target_hosts=rugby_machines" \
+            --extra-vars "script_dir=${{ github.workspace }}" \
+            --extra-vars "runner_token=${{ inputs.runner_token }}" \
+            --tags runner \
+            -v
+
+      - name: Nettoyer
+        if: always()
+        run: rm -f ~/.ssh/deploy_key
