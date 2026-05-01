@@ -1,16 +1,25 @@
 ---
-- name: Vérifier les binaires essentiels
+- name: Vérifier les binaires essentiels (bloquants)
   ansible.builtin.command: "{{ item.cmd }}"
   register: verify_bin_check
   changed_when: false
   loop:
     - {name: "Python 3.12", cmd: "python3.12 --version"}
-    - {name: "Git", cmd: "git --version"}
-    - {name: "ffmpeg", cmd: "ffmpeg -version"}
-    - {name: "Podman", cmd: "podman --version"}
-    - {name: "Ansible", cmd: "ansible --version"}
+    - {name: "Git",         cmd: "git --version"}
+    - {name: "Podman",      cmd: "podman --version"}
+    - {name: "Ansible",     cmd: "ansible --version"}
   loop_control:
     label: "{{ item.name }}"
+
+- name: Vérifier ffmpeg (non bloquant — conflit RPM Fusion/EPEL 10 connu)
+  ansible.builtin.command: ffmpeg -version
+  register: verify_ffmpeg_check
+  changed_when: false
+  failed_when: false
+
+- name: Statut ffmpeg
+  ansible.builtin.debug:
+    msg: "{{ 'ffmpeg OK : ' + (verify_ffmpeg_check.stdout_lines[0] | default('')) if verify_ffmpeg_check.rc == 0 else 'ffmpeg absent (conflit RPM Fusion/EPEL 10 — non bloquant)' }}"
 
 - name: Vérifier les images Podman
   ansible.builtin.command: podman image exists {{ item.name }}:{{ item.tag }}
@@ -61,7 +70,9 @@
       - "  OS      : {{ ansible_distribution }} {{ ansible_distribution_version }}"
       - "  CPU     : {{ ansible_processor[2] | default('n/a') }}"
       - "  RAM     : {{ (ansible_memtotal_mb / 1024) | round(1) }} Go"
-      - "  Python  : {{ verify_import_test.stdout }}"
+      - "  Python  : {{ verify_bin_check.results[0].stdout }}"
+      - "  ffmpeg  : {{ 'OK' if verify_ffmpeg_check.rc == 0 else 'absent (non bloquant)' }}"
+      - "  Pipeline: {{ verify_import_test.stdout }}"
       - "  Repo    : {{ repos.rugby_ai.dest }}"
       - "  Vidéos  : {{ ansible_env.HOME }}/rugby-videos"
       - "════════════════════════════════════════"
