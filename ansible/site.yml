@@ -28,3 +28,7 @@
 
     - role: verify      # tests de santé + résumé
       tags: verify
+
+    - role: cvat        # outil d'annotation CVAT (optionnel)
+      tags: cvat
+      when: "'cvat' in ansible_run_tags"

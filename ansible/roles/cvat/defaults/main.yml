@@ -1,0 +1,7 @@
+---
+cvat_version: "v2.18.0"
+cvat_dir: "{{ ansible_env.HOME }}/cvat"
+cvat_port: 8080
+cvat_superuser: "admin"
+cvat_superuser_email: "admin@rugby-ai.local"
+cvat_superuser_password: "ChangeMe123!"   # à surcharger via secret ou extra-vars

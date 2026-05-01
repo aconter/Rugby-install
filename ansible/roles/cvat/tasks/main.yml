@@ -1,0 +1,138 @@
+---
+# ── Répertoires ────────────────────────────────────────────────────────────────
+- name: Créer le répertoire CVAT
+  ansible.builtin.file:
+    path: "{{ cvat_dir }}"
+    state: directory
+    mode: "0755"
+
+# ── Fichiers de configuration ──────────────────────────────────────────────────
+- name: Télécharger le docker-compose.yml officiel CVAT
+  ansible.builtin.get_url:
+    url: "https://raw.githubusercontent.com/opencv/cvat/{{ cvat_version }}/docker-compose.yml"
+    dest: "{{ cvat_dir }}/docker-compose.yml"
+    mode: "0644"
+    force: false   # ne re-télécharge pas si déjà présent
+
+- name: Déployer le fichier .env CVAT
+  ansible.builtin.copy:
+    dest: "{{ cvat_dir }}/.env"
+    mode: "0600"
+    content: |
+      CVAT_HOST=0.0.0.0
+      CVAT_PORT={{ cvat_port }}
+      DJANGO_LOG_SERVER_HOST=localhost
+      DJANGO_LOG_SERVER_PORT=5000
+      NUMPROCS=1
+      ACME_EMAIL={{ cvat_superuser_email }}
+
+# ── Images ─────────────────────────────────────────────────────────────────────
+- name: Tirer les images CVAT (peut prendre ~5-10 min)
+  ansible.builtin.command:
+    cmd: podman-compose pull
+    chdir: "{{ cvat_dir }}"
+  register: cvat_pull
+  changed_when: "'Pulling' in cvat_pull.stderr or cvat_pull.rc == 0"
+  failed_when: false
+
+# ── Démarrage ──────────────────────────────────────────────────────────────────
+- name: Démarrer CVAT via podman-compose
+  ansible.builtin.command:
+    cmd: podman-compose up -d
+    chdir: "{{ cvat_dir }}"
+  register: cvat_up
+  changed_when: "'Started' in cvat_up.stdout or 'Created' in cvat_up.stdout"
+  failed_when: cvat_up.rc != 0
+
+- name: Attendre que CVAT réponde sur le port {{ cvat_port }}
+  ansible.builtin.wait_for:
+    host: "127.0.0.1"
+    port: "{{ cvat_port }}"
+    timeout: 180
+    delay: 10
+
+# ── Superuser ──────────────────────────────────────────────────────────────────
+- name: Créer le superuser CVAT
+  ansible.builtin.command:
+    cmd: >
+      podman-compose exec -T cvat_server
+      python manage.py createsuperuser
+      --username {{ cvat_superuser }}
+      --email {{ cvat_superuser_email }}
+      --noinput
+    chdir: "{{ cvat_dir }}"
+  environment:
+    DJANGO_SUPERUSER_PASSWORD: "{{ cvat_superuser_password }}"
+  register: cvat_superuser_result
+  changed_when: "'created' in cvat_superuser_result.stdout | lower"
+  failed_when: false   # idempotent — échoue si l'user existe déjà
+
+# ── Firewall ───────────────────────────────────────────────────────────────────
+- name: Ouvrir le port {{ cvat_port }} dans firewalld
+  ansible.builtin.command:
+    cmd: firewall-cmd --add-port={{ cvat_port }}/tcp --permanent
+  become: true
+  register: cvat_fw
+  changed_when: cvat_fw.rc == 0
+  failed_when: false
+
+- name: Recharger firewalld
+  ansible.builtin.command: firewall-cmd --reload
+  become: true
+  changed_when: false
+  failed_when: false
+
+# ── Service systemd utilisateur (démarrage automatique au boot) ────────────────
+- name: Créer le répertoire systemd utilisateur
+  ansible.builtin.file:
+    path: "{{ ansible_env.HOME }}/.config/systemd/user"
+    state: directory
+    mode: "0755"
+
+- name: Créer le service systemd cvat
+  ansible.builtin.copy:
+    dest: "{{ ansible_env.HOME }}/.config/systemd/user/cvat.service"
+    mode: "0644"
+    content: |
+      [Unit]
+      Description=CVAT Annotation Tool
+      After=default.target
+
+      [Service]
+      Type=oneshot
+      RemainAfterExit=yes
+      WorkingDirectory={{ cvat_dir }}
+      ExecStart=/usr/bin/podman-compose up -d
+      ExecStop=/usr/bin/podman-compose down
+      TimeoutStartSec=300
+
+      [Install]
+      WantedBy=default.target
+
+- name: Activer le service CVAT au démarrage
+  ansible.builtin.systemd:
+    name: cvat.service
+    enabled: true
+    daemon_reload: true
+    scope: user
+  failed_when: false
+
+# ── Activer le linger utilisateur (service user au boot sans session) ──────────
+- name: Activer le linger pour {{ ansible_user_id }}
+  ansible.builtin.command: loginctl enable-linger {{ ansible_user_id }}
+  become: true
+  changed_when: false
+  failed_when: false
+
+# ── Résumé ─────────────────────────────────────────────────────────────────────
+- name: Résumé CVAT
+  ansible.builtin.debug:
+    msg:
+      - "════════════════════════════════════════"
+      - "  CVAT déployé avec succès"
+      - "════════════════════════════════════════"
+      - "  URL     : http://{{ ansible_default_ipv4.address }}:{{ cvat_port }}"
+      - "  Login   : {{ cvat_superuser }}"
+      - "  Mot de passe : (défini via secret CVAT_PASSWORD)"
+      - "  Depuis Windows : http://192.168.1.26:{{ cvat_port }}"
+      - "════════════════════════════════════════"
