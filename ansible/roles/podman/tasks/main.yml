@@ -53,6 +53,11 @@
     create: true
     mode: "0644"
 
+- name: Migrer l'état interne Podman si nécessaire
+  ansible.builtin.command: podman system migrate
+  changed_when: false
+  failed_when: false
+
 - name: Tester Podman rootless
   ansible.builtin.command: podman run --rm docker.io/library/alpine echo "podman ok"
   register: podman_test
