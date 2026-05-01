@@ -48,9 +48,16 @@
     label: "{{ item.item }}"
 
 - name: Tester les imports Python dans le conteneur pipeline
-  ansible.builtin.command: >
-    podman run --rm rugby-ai/pipeline:latest
-    python3.12 -c "import torch; import cv2; from ultralytics import YOLO; print('imports OK')"
+  ansible.builtin.command:
+    argv:
+      - podman
+      - run
+      - --rm
+      - --entrypoint
+      - python3.12
+      - rugby-ai/pipeline:latest
+      - -c
+      - "import torch; import cv2; from ultralytics import YOLO; print('imports OK')"
   register: verify_import_test
   changed_when: false
   failed_when: verify_import_test.rc != 0
