@@ -1,19 +1,54 @@
 ---
-# ── Répertoires ────────────────────────────────────────────────────────────────
-- name: Créer le répertoire CVAT
+# ── Dépendances ────────────────────────────────────────────────────────────────
+- name: Installer git (nécessaire pour cloner CVAT)
+  ansible.builtin.dnf:
+    name: git
+    state: present
+  become: true
+
+# ── Clone du repo CVAT complet ─────────────────────────────────────────────────
+# On a besoin du repo entier pour les fichiers de config (vector.toml, OPA policies…)
+- name: Cloner le repo CVAT
+  ansible.builtin.git:
+    repo: "https://github.com/opencv/cvat.git"
+    dest: "{{ cvat_dir }}"
+    version: "{{ cvat_version }}"
+    depth: 1
+    force: false
+  register: cvat_clone
+
+# ── Socket Podman → compatible Docker ─────────────────────────────────────────
+- name: S'assurer que le socket Podman est actif
+  ansible.builtin.systemd:
+    name: podman.socket
+    enabled: true
+    state: started
+    scope: user
+  failed_when: false
+
+- name: Créer le lien symbolique docker.sock → podman.sock
   ansible.builtin.file:
-    path: "{{ cvat_dir }}"
-    state: directory
-    mode: "0755"
+    src: "/run/user/{{ ansible_user_uid }}/podman/podman.sock"
+    dest: /run/docker.sock
+    state: link
+    force: true
+  become: true
+  failed_when: false
 
-# ── Fichiers de configuration ──────────────────────────────────────────────────
-- name: Télécharger le docker-compose.yml officiel CVAT
-  ansible.builtin.get_url:
-    url: "https://raw.githubusercontent.com/opencv/cvat/{{ cvat_version }}/docker-compose.yml"
-    dest: "{{ cvat_dir }}/docker-compose.yml"
+# ── Override docker-compose pour Podman ───────────────────────────────────────
+- name: Créer docker-compose.override.yml pour Podman
+  ansible.builtin.copy:
+    dest: "{{ cvat_dir }}/docker-compose.override.yml"
     mode: "0644"
-    force: false   # ne re-télécharge pas si déjà présent
+    content: |
+      # Overrides pour compatibilité Podman rootless
+      version: '3.3'
+      services:
+        traefik:
+          volumes:
+            - /run/user/{{ ansible_user_uid }}/podman/podman.sock:/var/run/docker.sock:ro
 
+# ── Fichier .env CVAT ──────────────────────────────────────────────────────────
 - name: Déployer le fichier .env CVAT
   ansible.builtin.copy:
     dest: "{{ cvat_dir }}/.env"
@@ -32,7 +67,7 @@
     cmd: podman-compose pull
     chdir: "{{ cvat_dir }}"
   register: cvat_pull
-  changed_when: "'Pulling' in cvat_pull.stderr or cvat_pull.rc == 0"
+  changed_when: cvat_clone.changed or "'Pulling' in cvat_pull.stderr"
   failed_when: false
 
 # ── Démarrage ──────────────────────────────────────────────────────────────────
@@ -41,7 +76,7 @@
     cmd: podman-compose up -d
     chdir: "{{ cvat_dir }}"
   register: cvat_up
-  changed_when: "'Started' in cvat_up.stdout or 'Created' in cvat_up.stdout"
+  changed_when: true
   failed_when: cvat_up.rc != 0
 
 - name: Attendre que CVAT réponde sur le port {{ cvat_port }}
@@ -65,7 +100,7 @@
     DJANGO_SUPERUSER_PASSWORD: "{{ cvat_superuser_password }}"
   register: cvat_superuser_result
   changed_when: "'created' in cvat_superuser_result.stdout | lower"
-  failed_when: false   # idempotent — échoue si l'user existe déjà
+  failed_when: false
 
 # ── Firewall ───────────────────────────────────────────────────────────────────
 - name: Ouvrir le port CVAT dans firewalld
@@ -117,8 +152,7 @@
     scope: user
   failed_when: false
 
-# ── Activer le linger utilisateur (service user au boot sans session) ──────────
-- name: Activer le linger pour {{ ansible_user_id }}
+- name: Activer le linger pour démarrage sans session
   ansible.builtin.command: loginctl enable-linger {{ ansible_user_id }}
   become: true
   changed_when: false
@@ -133,6 +167,5 @@
       - "════════════════════════════════════════"
       - "  URL     : http://{{ ansible_default_ipv4.address }}:{{ cvat_port }}"
       - "  Login   : {{ cvat_superuser }}"
-      - "  Mot de passe : (défini via secret CVAT_PASSWORD)"
-      - "  Depuis Windows : http://192.168.1.26:{{ cvat_port }}"
+      - "  Windows : http://192.168.1.26:{{ cvat_port }}"
       - "════════════════════════════════════════"
