@@ -68,7 +68,7 @@
   failed_when: false   # idempotent — échoue si l'user existe déjà
 
 # ── Firewall ───────────────────────────────────────────────────────────────────
-- name: Ouvrir le port {{ cvat_port }} dans firewalld
+- name: Ouvrir le port CVAT dans firewalld
   ansible.builtin.command:
     cmd: firewall-cmd --add-port={{ cvat_port }}/tcp --permanent
   become: true

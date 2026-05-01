@@ -115,9 +115,9 @@ fi
 if [ -L "$HOME/rugby-ai/data/raw_videos" ]; then
     ok "Symlink raw_videos → $HOME/rugby-videos"
 elif [ -d "$HOME/rugby-videos" ]; then
-    warn "~/rugby-videos existe mais symlink absent"
+    warn "$HOME/rugby-videos existe mais symlink absent"
 else
-    warn "~/rugby-videos absent (créer pour stocker les vidéos)"
+    warn "$HOME/rugby-videos absent (créer pour stocker les vidéos)"
 fi
 
 # --- RUNNER ---

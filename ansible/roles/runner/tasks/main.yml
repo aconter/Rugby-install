@@ -39,6 +39,7 @@
   when:
     - not runner_runner_installed.stat.exists
     - runner_token | length > 0
+  changed_when: true
   no_log: true
 
 - name: Corriger le contexte SELinux pour exécution depuis le home
@@ -74,14 +75,12 @@
   failed_when: false
 
 - name: Vérifier que le runner tourne
-  ansible.builtin.command: >
-    systemctl is-active
-    actions.runner.{{ runner_repo_url | regex_replace('https://github.com/', '') | replace('/', '-') }}.{{ runner_name }}.service
+  ansible.builtin.systemd:
+    name: "actions.runner.{{ runner_repo_url | regex_replace('https://github.com/', '') | replace('/', '-') }}.{{ runner_name }}.service"
   register: runner_runner_status
-  changed_when: false
   become: true
   failed_when: false
 
 - name: Statut du runner
   ansible.builtin.debug:
-    msg: "Runner GitHub Actions : {{ runner_runner_status.stdout }}"
+    msg: "Runner GitHub Actions : {{ runner_runner_status.status.ActiveState | default('unknown') }}"

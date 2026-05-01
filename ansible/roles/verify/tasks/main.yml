@@ -5,9 +5,9 @@
   changed_when: false
   loop:
     - {name: "Python 3.12", cmd: "python3.12 --version"}
-    - {name: "Git",         cmd: "git --version"}
-    - {name: "Podman",      cmd: "podman --version"}
-    - {name: "Ansible",     cmd: "ansible --version"}
+    - {name: "Git", cmd: "git --version"}
+    - {name: "Podman", cmd: "podman --version"}
+    - {name: "Ansible", cmd: "ansible --version"}
   loop_control:
     label: "{{ item.name }}"
 
@@ -19,7 +19,10 @@
 
 - name: Statut ffmpeg
   ansible.builtin.debug:
-    msg: "{{ 'ffmpeg OK : ' + (verify_ffmpeg_check.stdout_lines[0] | default('')) if verify_ffmpeg_check.rc == 0 else 'ffmpeg absent (conflit RPM Fusion/EPEL 10 — non bloquant)' }}"
+    msg: >-
+      {{ 'ffmpeg OK : ' + (verify_ffmpeg_check.stdout_lines[0] | default(''))
+      if verify_ffmpeg_check.rc == 0
+      else 'ffmpeg absent (conflit RPM Fusion/EPEL 10 — non bloquant)' }}
 
 - name: Vérifier les images Podman
   ansible.builtin.command: podman image exists {{ item.name }}:{{ item.tag }}
@@ -81,5 +84,5 @@
       - "  ffmpeg  : {{ 'OK' if verify_ffmpeg_check.rc == 0 else 'absent (non bloquant)' }}"
       - "  Pipeline: {{ verify_import_test.stdout }}"
       - "  Repo    : {{ repos.rugby_ai.dest }}"
-      - "  Vidéos  : {{ ansible_env.HOME }}/rugby-videos"
+      - "  Videos  : {{ ansible_env.HOME }}/rugby-videos"
       - "════════════════════════════════════════"
