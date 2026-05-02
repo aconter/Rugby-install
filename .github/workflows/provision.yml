@@ -31,6 +31,14 @@ jobs:
     runs-on: [self-hosted, linux, almalinux]
 
     steps:
+      - name: Vérifier les paramètres obligatoires
+        run: |
+          if [ "${{ inputs.install_cvat }}" = "true" ] && [ -z "${{ inputs.cvat_password }}" ]; then
+            echo "❌ ERREUR : le mot de passe CVAT est obligatoire quand 'Installer CVAT' est coché."
+            echo "   → Relancer le workflow en renseignant 'Mot de passe admin CVAT'."
+            exit 1
+          fi
+
       - name: Checkout du repo
         uses: actions/checkout@v4
 
