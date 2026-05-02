@@ -77,7 +77,6 @@ jobs:
       - name: Préparer la vidéo (réduction FPS si demandé)
         id: prep
         run: |
-          SRC="$HOME/rugby-videos/${{ inputs.video }}"
           STEM="${{ inputs.video }}"
           STEM="${STEM%.*}"
 
@@ -85,7 +84,17 @@ jobs:
             DEST="$HOME/rugby-videos/${STEM}_${{ inputs.fps }}fps.mp4"
             if [ ! -f "$DEST" ]; then
               echo "🎬 Réduction FPS : ${{ inputs.fps }} fps → $DEST"
-              ffmpeg -i "$SRC" -vf fps=${{ inputs.fps }} "$DEST" -y 2>&1 | tail -5
+              # On utilise ffmpeg du conteneur pipeline (supporte H.264 High profile)
+              podman run --rm \
+                -v "$HOME/rugby-videos:/data:z" \
+                --entrypoint ffmpeg \
+                rugby-ai/pipeline:latest \
+                -i "/data/${{ inputs.video }}" \
+                -vf fps=${{ inputs.fps }} \
+                -c:v libx264 -preset fast -crf 22 \
+                -an \
+                "/data/${STEM}_${{ inputs.fps }}fps.mp4" \
+                -y 2>&1 | tail -10
             else
               echo "✅ Version ${{ inputs.fps }}fps déjà présente"
             fi
