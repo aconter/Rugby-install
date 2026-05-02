@@ -6,12 +6,20 @@
     state: present
   become: true
 
+# ── Linger EN PREMIER — survie des processus réseau Podman après fermeture SSH ─
+# Sans linger, pasta/slirp4netns (réseau rootless) est tué à la fin du workflow,
+# ce qui corrompt l'état Podman. Doit être activé AVANT tout démarrage de conteneur.
+- name: Activer le linger pour démarrage sans session
+  ansible.builtin.command: loginctl enable-linger {{ ansible_user_id }}
+  become: true
+  changed_when: false
+  failed_when: false
+
 # ── Clone du repo CVAT complet ─────────────────────────────────────────────────
 # On a besoin du repo entier pour les fichiers de config (vector.toml, OPA policies…)
 
 # Si le dossier existe mais n'est PAS un repo git valide (vestige d'une install ratée),
 # le module ansible.builtin.git échoue même avec force: true.
-# On détecte ce cas et on supprime le dossier avant de cloner.
 - name: Vérifier si {{ cvat_dir }} est un repo git valide
   ansible.builtin.stat:
     path: "{{ cvat_dir }}/.git"
@@ -81,6 +89,43 @@
       NUMPROCS=1
       ACME_EMAIL={{ cvat_superuser_email }}
 
+# ── Service systemd utilisateur ────────────────────────────────────────────────
+# On crée et active le service AVANT de tirer les images / démarrer les conteneurs.
+# Ainsi c'est systemd qui gère le cycle de vie : les processus réseau Podman
+# (pasta/slirp4netns) sont enfants du service systemd utilisateur, pas de la session SSH.
+- name: Créer le répertoire systemd utilisateur
+  ansible.builtin.file:
+    path: "{{ ansible_env.HOME }}/.config/systemd/user"
+    state: directory
+    mode: "0755"
+
+- name: Créer le service systemd cvat
+  ansible.builtin.copy:
+    dest: "{{ ansible_env.HOME }}/.config/systemd/user/cvat.service"
+    mode: "0644"
+    content: |
+      [Unit]
+      Description=CVAT Annotation Tool
+      After=default.target
+
+      [Service]
+      Type=simple
+      WorkingDirectory={{ cvat_dir }}
+      ExecStart=/usr/bin/podman-compose up --no-color
+      ExecStop=/usr/bin/podman-compose down
+      Restart=on-failure
+      RestartSec=10
+      TimeoutStartSec=600
+
+      [Install]
+      WantedBy=default.target
+  register: cvat_service_file
+
+- name: Recharger systemd utilisateur
+  ansible.builtin.systemd:
+    daemon_reload: true
+    scope: user
+
 # ── Images ─────────────────────────────────────────────────────────────────────
 - name: Tirer les images CVAT (peut prendre ~5-10 min)
   ansible.builtin.command:
@@ -90,21 +135,32 @@
   changed_when: cvat_clone.changed or "'Pulling' in cvat_pull.stderr"
   failed_when: false
 
-# ── Démarrage ──────────────────────────────────────────────────────────────────
-- name: Démarrer CVAT via podman-compose
+# ── Démarrage via systemd (survit à la fermeture de la session SSH) ─────────────
+- name: Activer et démarrer CVAT via systemd
+  ansible.builtin.systemd:
+    name: cvat.service
+    enabled: true
+    state: started
+    scope: user
+  register: cvat_systemd_start
+  failed_when: false
+
+# Fallback : si systemd start échoue, on tente podman-compose direct
+- name: "Fallback : démarrer CVAT via podman-compose si systemd a échoué"
   ansible.builtin.command:
     cmd: podman-compose up -d
     chdir: "{{ cvat_dir }}"
-  register: cvat_up
+  when: cvat_systemd_start.failed | default(false)
+  register: cvat_up_fallback
   changed_when: true
-  failed_when: cvat_up.rc != 0
+  failed_when: false
 
 - name: Attendre que CVAT réponde sur le port {{ cvat_port }}
   ansible.builtin.wait_for:
     host: "127.0.0.1"
     port: "{{ cvat_port }}"
-    timeout: 180
-    delay: 10
+    timeout: 300
+    delay: 15
 
 # ── Superuser ──────────────────────────────────────────────────────────────────
 - name: Créer le superuser CVAT
@@ -133,47 +189,6 @@
 
 - name: Recharger firewalld
   ansible.builtin.command: firewall-cmd --reload
-  become: true
-  changed_when: false
-  failed_when: false
-
-# ── Service systemd utilisateur (démarrage automatique au boot) ────────────────
-- name: Créer le répertoire systemd utilisateur
-  ansible.builtin.file:
-    path: "{{ ansible_env.HOME }}/.config/systemd/user"
-    state: directory
-    mode: "0755"
-
-- name: Créer le service systemd cvat
-  ansible.builtin.copy:
-    dest: "{{ ansible_env.HOME }}/.config/systemd/user/cvat.service"
-    mode: "0644"
-    content: |
-      [Unit]
-      Description=CVAT Annotation Tool
-      After=default.target
-
-      [Service]
-      Type=oneshot
-      RemainAfterExit=yes
-      WorkingDirectory={{ cvat_dir }}
-      ExecStart=/usr/bin/podman-compose up -d
-      ExecStop=/usr/bin/podman-compose down
-      TimeoutStartSec=300
-
-      [Install]
-      WantedBy=default.target
-
-- name: Activer le service CVAT au démarrage
-  ansible.builtin.systemd:
-    name: cvat.service
-    enabled: true
-    daemon_reload: true
-    scope: user
-  failed_when: false
-
-- name: Activer le linger pour démarrage sans session
-  ansible.builtin.command: loginctl enable-linger {{ ansible_user_id }}
   become: true
   changed_when: false
   failed_when: false
