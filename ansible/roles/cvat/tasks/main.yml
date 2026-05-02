@@ -8,6 +8,26 @@
 
 # ── Clone du repo CVAT complet ─────────────────────────────────────────────────
 # On a besoin du repo entier pour les fichiers de config (vector.toml, OPA policies…)
+
+# Si le dossier existe mais n'est PAS un repo git valide (vestige d'une install ratée),
+# le module ansible.builtin.git échoue même avec force: true.
+# On détecte ce cas et on supprime le dossier avant de cloner.
+- name: Vérifier si {{ cvat_dir }} est un repo git valide
+  ansible.builtin.stat:
+    path: "{{ cvat_dir }}/.git"
+  register: cvat_git_marker
+
+- name: Vérifier si {{ cvat_dir }} existe
+  ansible.builtin.stat:
+    path: "{{ cvat_dir }}"
+  register: cvat_dir_stat
+
+- name: Supprimer {{ cvat_dir }} s'il existe mais n'est pas un repo git
+  ansible.builtin.file:
+    path: "{{ cvat_dir }}"
+    state: absent
+  when: cvat_dir_stat.stat.exists and not cvat_git_marker.stat.exists
+
 - name: Cloner le repo CVAT
   ansible.builtin.git:
     repo: "https://github.com/opencv/cvat.git"
