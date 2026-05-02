@@ -63,6 +63,14 @@
   become: true
   failed_when: false
 
+# Ouvrir les permissions du socket Podman pour que Traefik (dans le conteneur) puisse le lire.
+# Sans ça, Traefik obtient "permission denied" même avec le bon bind mount.
+- name: Ouvrir les permissions du socket Podman (lecture par conteneurs)
+  ansible.builtin.file:
+    path: "/run/user/{{ ansible_user_uid }}/podman/podman.sock"
+    mode: "0666"
+  failed_when: false
+
 # ── Override docker-compose pour Podman ───────────────────────────────────────
 - name: Créer docker-compose.override.yml pour Podman
   ansible.builtin.copy:
@@ -74,7 +82,8 @@
       services:
         traefik:
           volumes:
-            - /run/user/{{ ansible_user_uid }}/podman/podman.sock:/var/run/docker.sock:ro
+            # :z = relabeling SELinux pour autoriser l'accès depuis le conteneur
+            - /run/user/{{ ansible_user_uid }}/podman/podman.sock:/var/run/docker.sock:ro,z
 
 # ── Fichier .env CVAT ──────────────────────────────────────────────────────────
 - name: Déployer le fichier .env CVAT
