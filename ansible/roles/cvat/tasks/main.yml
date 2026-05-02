@@ -77,13 +77,31 @@
     dest: "{{ cvat_dir }}/docker-compose.override.yml"
     mode: "0644"
     content: |
-      # Overrides pour compatibilité Podman rootless
+      # Overrides pour compatibilité Podman rootless + IP dynamique
       version: '3.3'
       services:
         traefik:
           volumes:
             # :z = relabeling SELinux pour autoriser l'accès depuis le conteneur
             - /run/user/{{ ansible_user_uid }}/podman/podman.sock:/var/run/docker.sock:ro,z
+
+        # Remplacement des règles Traefik par PathPrefix seul (sans Host()).
+        # Raison : Host() exige une correspondance exacte de l'IP dans le header HTTP.
+        # Sur un portable avec DHCP l'IP change → 404 systématique.
+        # PathPrefix seul fonctionne quelle que soit l'IP ou le hostname utilisé.
+        cvat_server:
+          labels:
+            - traefik.enable=true
+            - traefik.http.routers.cvat.entrypoints=web
+            - "traefik.http.routers.cvat.rule=PathPrefix(`/api/`) || PathPrefix(`/static/`) || PathPrefix(`/admin`) || PathPrefix(`/documentation/`) || PathPrefix(`/django-rq`)"
+            - traefik.http.services.cvat.loadbalancer.server.port=8080
+
+        cvat_ui:
+          labels:
+            - traefik.enable=true
+            - traefik.http.routers.cvat-ui.entrypoints=web
+            - "traefik.http.routers.cvat-ui.rule=PathPrefix(`/`)"
+            - traefik.http.services.cvat-ui.loadbalancer.server.port=80
 
 # ── Fichier .env CVAT ──────────────────────────────────────────────────────────
 - name: Déployer le fichier .env CVAT
