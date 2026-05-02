@@ -1,0 +1,133 @@
+name: Analyser une vidéo
+
+on:
+  workflow_dispatch:
+    inputs:
+      video:
+        description: 'Nom du fichier vidéo (dans ~/rugby-videos/)'
+        required: true
+        type: string
+        # Exemple : MARMANDE-NANTES.MP4
+      mode:
+        description: 'Mode d''analyse'
+        required: true
+        type: choice
+        default: track
+        options:
+          - track
+          - detect
+      fps:
+        description: 'Réduire le FPS avant analyse (0 = vidéo originale)'
+        required: false
+        type: string
+        default: '0'
+      model:
+        description: 'Modèle YOLO (n=rapide, s, m, x=précis)'
+        required: false
+        type: choice
+        default: yolov8n.pt
+        options:
+          - yolov8n.pt
+          - yolov8s.pt
+          - yolov8m.pt
+          - yolov8x.pt
+      classes:
+        description: 'Classes à détecter (0=joueurs 32=ballon)'
+        required: false
+        type: string
+        default: '0'
+      export_json:
+        description: 'Exporter les détections en JSON'
+        required: false
+        type: boolean
+        default: false
+      no_video:
+        description: 'Ne pas générer la vidéo annotée (plus rapide)'
+        required: false
+        type: boolean
+        default: false
+
+concurrency:
+  group: analyze
+  cancel-in-progress: false
+
+jobs:
+  analyze:
+    name: "Analyse : ${{ inputs.video }}"
+    runs-on: [self-hosted, linux, almalinux]
+
+    steps:
+      - name: Vérifier que la vidéo existe
+        run: |
+          VIDEO="$HOME/rugby-videos/${{ inputs.video }}"
+          if [ ! -f "$VIDEO" ]; then
+            echo "❌ Vidéo introuvable : $VIDEO"
+            echo "Fichiers disponibles dans ~/rugby-videos/ :"
+            ls -lh "$HOME/rugby-videos/" 2>/dev/null || echo "(dossier vide)"
+            exit 1
+          fi
+          SIZE=$(du -sh "$VIDEO" | cut -f1)
+          echo "✅ Vidéo trouvée : $VIDEO ($SIZE)"
+
+      - name: Mettre à jour le code pipeline
+        run: |
+          cd "$HOME/rugby-ai"
+          git pull --ff-only
+
+      - name: Préparer la vidéo (réduction FPS si demandé)
+        id: prep
+        run: |
+          SRC="$HOME/rugby-videos/${{ inputs.video }}"
+          STEM="${{ inputs.video }}"
+          STEM="${STEM%.*}"
+
+          if [ "${{ inputs.fps }}" != "0" ] && [ -n "${{ inputs.fps }}" ]; then
+            DEST="$HOME/rugby-videos/${STEM}_${{ inputs.fps }}fps.mp4"
+            if [ ! -f "$DEST" ]; then
+              echo "🎬 Réduction FPS : ${{ inputs.fps }} fps → $DEST"
+              ffmpeg -i "$SRC" -vf fps=${{ inputs.fps }} "$DEST" -y 2>&1 | tail -5
+            else
+              echo "✅ Version ${{ inputs.fps }}fps déjà présente"
+            fi
+            echo "video_file=${STEM}_${{ inputs.fps }}fps.mp4" >> $GITHUB_OUTPUT
+          else
+            echo "video_file=${{ inputs.video }}" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Créer les dossiers de sortie
+        run: |
+          mkdir -p "$HOME/rugby-ai/data/outputs"
+          mkdir -p "$HOME/rugby-ai/models"
+
+      - name: Lancer l'analyse YOLOv8
+        run: |
+          VIDEO_FILE="${{ steps.prep.outputs.video_file }}"
+          EXTRA_ARGS=""
+          [ "${{ inputs.export_json }}" = "true" ] && EXTRA_ARGS="$EXTRA_ARGS --json"
+          [ "${{ inputs.no_video }}" = "true" ]    && EXTRA_ARGS="$EXTRA_ARGS --no-video"
+
+          echo "🏉 Démarrage analyse..."
+          echo "   Vidéo  : $VIDEO_FILE"
+          echo "   Mode   : ${{ inputs.mode }}"
+          echo "   Modèle : ${{ inputs.model }}"
+          echo "   Classes: ${{ inputs.classes }}"
+
+          podman run --rm \
+            -v "$HOME/rugby-videos:/data/raw_videos:ro,z" \
+            -v "$HOME/rugby-ai/data/outputs:/data/outputs:z" \
+            -v "$HOME/rugby-ai:/app:ro,z" \
+            -v "$HOME/rugby-ai/models:/models:z" \
+            -w /app/src \
+            rugby-ai/pipeline:latest \
+            run.py "/data/raw_videos/${VIDEO_FILE}" \
+            --mode ${{ inputs.mode }} \
+            --model "/models/${{ inputs.model }}" \
+            --classes ${{ inputs.classes }} \
+            $EXTRA_ARGS
+
+      - name: Lister les fichiers produits
+        if: always()
+        run: |
+          echo ""
+          echo "📁 Fichiers dans ~/rugby-ai/data/outputs/ :"
+          ls -lh "$HOME/rugby-ai/data/outputs/" 2>/dev/null || echo "(vide)"
