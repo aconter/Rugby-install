@@ -20,7 +20,7 @@ on:
         description: 'Réduire le FPS avant analyse (0 = vidéo originale)'
         required: false
         type: string
-        default: '0'
+        default: '5'
       model:
         description: 'Modèle YOLO (n=rapide, s, m, x=précis)'
         required: false
