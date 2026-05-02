@@ -91,7 +91,7 @@
     dest: "{{ cvat_dir }}/.env"
     mode: "0600"
     content: |
-      CVAT_HOST=0.0.0.0
+      CVAT_HOST={{ ansible_default_ipv4.address }}
       CVAT_PORT={{ cvat_port }}
       DJANGO_LOG_SERVER_HOST=localhost
       DJANGO_LOG_SERVER_PORT=5000
