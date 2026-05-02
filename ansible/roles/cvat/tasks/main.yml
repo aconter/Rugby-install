@@ -14,7 +14,7 @@
     dest: "{{ cvat_dir }}"
     version: "{{ cvat_version }}"
     depth: 1
-    force: false
+    force: true
   register: cvat_clone
 
 # ── Socket Podman → compatible Docker ─────────────────────────────────────────
