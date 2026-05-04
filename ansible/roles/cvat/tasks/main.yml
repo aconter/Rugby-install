@@ -90,22 +90,11 @@
         # Sur un portable avec DHCP l'IP change → 404 systématique.
         # PathPrefix seul fonctionne quelle que soit l'IP ou le hostname utilisé.
         cvat_server:
-          volumes:
-            # Partage de fichiers pour l'outil "Connected file share" dans CVAT
-            - {{ ansible_env.HOME }}/rugby-videos:/home/user/share:ro,z
           labels:
             - traefik.enable=true
             - traefik.http.routers.cvat.entrypoints=web
             - "traefik.http.routers.cvat.rule=PathPrefix(`/api/`) || PathPrefix(`/static/`) || PathPrefix(`/admin`) || PathPrefix(`/documentation/`) || PathPrefix(`/django-rq`)"
             - traefik.http.services.cvat.loadbalancer.server.port=8080
-
-        cvat_worker_import:
-          volumes:
-            - {{ ansible_env.HOME }}/rugby-videos:/home/user/share:ro,z
-
-        cvat_worker_export:
-          volumes:
-            - {{ ansible_env.HOME }}/rugby-videos:/home/user/share:ro,z
 
         cvat_ui:
           labels:
@@ -113,6 +102,16 @@
             - traefik.http.routers.cvat-ui.entrypoints=web
             - "traefik.http.routers.cvat-ui.rule=PathPrefix(`/`)"
             - traefik.http.services.cvat-ui.loadbalancer.server.port=80
+
+      # Remplace le volume nommé cvat_share par un bind mount vers rugby-videos
+      # C'est la méthode officielle CVAT pour "Connected file share"
+      volumes:
+        cvat_share:
+          driver: local
+          driver_opts:
+            type: none
+            o: bind
+            device: {{ ansible_env.HOME }}/rugby-videos
 
 # ── Fichier .env CVAT ──────────────────────────────────────────────────────────
 - name: Déployer le fichier .env CVAT
