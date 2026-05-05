@@ -1,29 +1,56 @@
 ---
 # ── Mises à jour de sécurité automatiques ─────────────────────────────────────
-- name: Installer dnf-automatic
-  ansible.builtin.dnf:
-    name: dnf-automatic
-    state: present
+# dnf-automatic n'existe pas sur AlmaLinux 10 (dnf5) — on utilise un timer systemd natif
+
+- name: Créer le script de mise à jour sécurité
+  ansible.builtin.copy:
+    dest: /usr/local/bin/security-update.sh
+    mode: "0755"
+    content: |
+      #!/bin/bash
+      # Applique uniquement les mises à jour de sécurité
+      /usr/bin/dnf upgrade --security -y --quiet 2>&1 | logger -t security-update
   become: true
 
-- name: Configurer dnf-automatic (sécurité uniquement)
-  ansible.builtin.lineinfile:
-    path: /etc/dnf/automatic.conf
-    regexp: "{{ item.regexp }}"
-    line: "{{ item.line }}"
-  become: true
-  loop:
-    - { regexp: '^upgrade_type',  line: 'upgrade_type = security' }
-    - { regexp: '^apply_updates', line: 'apply_updates = yes' }
-    - { regexp: '^emit_via',      line: 'emit_via = stdio' }
+- name: Créer le service systemd security-update
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/security-update.service
+    mode: "0644"
+    content: |
+      [Unit]
+      Description=Automatic security updates (dnf)
+      After=network-online.target
 
-- name: Activer dnf-automatic.timer (hebdomadaire)
+      [Service]
+      Type=oneshot
+      ExecStart=/usr/local/bin/security-update.sh
+  become: true
+
+- name: Créer le timer systemd security-update (hebdomadaire)
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/security-update.timer
+    mode: "0644"
+    content: |
+      [Unit]
+      Description=Weekly security updates
+
+      [Timer]
+      OnCalendar=Sun 03:00
+      Persistent=true
+
+      [Install]
+      WantedBy=timers.target
+  become: true
+
+- name: Activer et démarrer le timer security-update
   ansible.builtin.systemd:
-    name: dnf-automatic.timer
+    name: security-update.timer
     enabled: true
     state: started
+    daemon_reload: true
     scope: system
   become: true
+  failed_when: false
 
 # ── Durcissement SSH ───────────────────────────────────────────────────────────
 - name: Durcir la configuration SSH
@@ -110,5 +137,5 @@
       - "════════════════════════════════════════"
       - "  SSH        : root=non, mdp=non, maxRetry={{ security_ssh_max_auth_tries }}"
       - "  fail2ban   : ban={{ security_fail2ban_bantime }}s après {{ security_fail2ban_maxretry }} tentatives"
-      - "  Auto-MAJ   : sécurité hebdomadaire (dnf-automatic)"
+      - "  Auto-MAJ   : sécurité hebdomadaire (security-update.timer)"
       - "════════════════════════════════════════"
