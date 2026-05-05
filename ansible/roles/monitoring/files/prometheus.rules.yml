@@ -1,0 +1,155 @@
+groups:
+
+  # ── Système host ─────────────────────────────────────────────────────────────
+  - name: system
+    rules:
+      - alert: DiskPresque Plein
+        expr: node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"} < 0.15
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Disque presque plein — {{ $value | humanizePercentage }} libre"
+
+      - alert: DiskCritique
+        expr: node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"} < 0.05
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "DISQUE CRITIQUE — moins de 5% libre"
+
+      - alert: RAMElevee
+        expr: (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) > 0.90
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "RAM > 90% utilisée"
+
+      - alert: CPUEleve
+        expr: avg(rate(node_cpu_seconds_total{mode!="idle"}[5m])) > 0.85
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "CPU > 85% pendant 10 minutes"
+
+      - alert: LoadAverageEleve
+        expr: node_load5 > 4
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Load average 5min > 4"
+
+  # ── Conteneurs Podman ────────────────────────────────────────────────────────
+  - name: containers
+    rules:
+      - alert: CVATServerDown
+        expr: absent(engine_container_states_containers{name="cvat_server",state="running"})
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "cvat_server ne tourne pas"
+
+      - alert: CVATUIDown
+        expr: absent(engine_container_states_containers{name="cvat_ui",state="running"})
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "cvat_ui ne tourne pas"
+
+      - alert: TraefikDown
+        expr: absent(engine_container_states_containers{name="traefik",state="running"})
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Traefik (reverse proxy CVAT) ne tourne pas"
+
+      - alert: CVATDatabaseDown
+        expr: absent(engine_container_states_containers{name="cvat_db",state="running"})
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Base de données CVAT down"
+
+      - alert: ConteneurRedemarreFrequemment
+        expr: increase(engine_container_stats_cpu_nano_seconds_total[10m]) == 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Conteneur {{ $labels.name }} semble bloqué"
+
+  # ── GitHub Actions Runner ────────────────────────────────────────────────────
+  - name: runner
+    rules:
+      - alert: RunnerDown
+        expr: node_systemd_unit_state{name=~"actions\\.runner\\..+\\.service",state="active"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "GitHub Actions Runner offline — plus d'analyse vidéo possible"
+
+  # ── Endpoints HTTP ───────────────────────────────────────────────────────────
+  - name: endpoints
+    rules:
+      - alert: CVATAPIDown
+        expr: probe_success{job="blackbox", instance="http://localhost:8080/api/server/health/"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "CVAT API ne répond pas"
+
+      - alert: SSHDown
+        expr: probe_success{job="blackbox_tcp", instance="localhost:22"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "SSH inaccessible"
+
+  # ── Monitoring lui-même ──────────────────────────────────────────────────────
+  - name: monitoring
+    rules:
+      - alert: CiblePrometheusDown
+        expr: up == 0
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Cible Prometheus down : {{ $labels.job }} / {{ $labels.instance }}"
+
+      - alert: PodmanExporterDown
+        expr: up{job="podman"} == 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Podman Exporter down — métriques conteneurs perdues"
+
+  # ── Sécurité ─────────────────────────────────────────────────────────────────
+  - name: security
+    rules:
+      - alert: Fail2BanBansEleves
+        expr: fail2ban_banned_ip_count > 10
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "fail2ban : plus de 10 IPs bannies — possible attaque en cours"
+
+      - alert: Fail2BanServiceDown
+        expr: node_systemd_unit_state{name="fail2ban.service",state="active"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "fail2ban est arrêté — machine sans protection brute-force"

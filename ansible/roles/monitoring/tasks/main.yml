@@ -10,11 +10,24 @@
     - "{{ monitoring_data_dir }}/prometheus-data"
     - "{{ monitoring_data_dir }}/grafana-data"
     - "{{ monitoring_data_dir }}/config"
+    - "{{ monitoring_data_dir }}/config/rules"
 
 - name: Déployer la configuration Prometheus
   ansible.builtin.copy:
     src: prometheus.yml
     dest: "{{ monitoring_data_dir }}/config/prometheus.yml"
+    mode: "0644"
+
+- name: Déployer les règles d'alertes Prometheus
+  ansible.builtin.copy:
+    src: prometheus.rules.yml
+    dest: "{{ monitoring_data_dir }}/config/rules/prometheus.rules.yml"
+    mode: "0644"
+
+- name: Déployer la configuration Blackbox Exporter
+  ansible.builtin.copy:
+    src: blackbox.yml
+    dest: "{{ monitoring_data_dir }}/config/blackbox.yml"
     mode: "0644"
 
 # ── Créer le répertoire systemd utilisateur ────────────────────────────────────
@@ -37,7 +50,6 @@
 
       [Service]
       Type=simple
-      Environment=CONTAINER_HOST=unix:///run/user/{{ ansible_user_uid }}/podman/podman.sock
       ExecStart=podman run --rm --name podman-exporter \
         --net=host \
         -v /run/user/{{ ansible_user_uid }}/podman/podman.sock:/run/podman/podman.sock:ro,z \
@@ -53,8 +65,7 @@
       WantedBy=default.target
 
 # ── Node Exporter ──────────────────────────────────────────────────────────────
-# Collecte les métriques système : CPU, RAM, disque, réseau
-# Collecteurs limités pour minimiser la charge CPU
+# Tous les collecteurs activés — métriques host complètes
 - name: Créer le service Node Exporter
   ansible.builtin.copy:
     dest: "{{ ansible_env.HOME }}/.config/systemd/user/node-exporter.service"
@@ -80,8 +91,63 @@
       [Install]
       WantedBy=default.target
 
+# ── Blackbox Exporter ─────────────────────────────────────────────────────────
+# Probes HTTP (CVAT API, Grafana) et TCP (SSH)
+- name: Créer le service Blackbox Exporter
+  ansible.builtin.copy:
+    dest: "{{ ansible_env.HOME }}/.config/systemd/user/blackbox-exporter.service"
+    mode: "0644"
+    content: |
+      [Unit]
+      Description=Prometheus Blackbox Exporter
+      After=default.target
+
+      [Service]
+      Type=simple
+      ExecStart=podman run --rm --name blackbox-exporter \
+        --net=host \
+        -v {{ monitoring_data_dir }}/config/blackbox.yml:/config/blackbox.yml:ro,z \
+        docker.io/prom/blackbox-exporter:latest \
+        --config.file=/config/blackbox.yml \
+        --web.listen-address=:9115
+      ExecStop=podman stop blackbox-exporter || true
+      Restart=on-failure
+      RestartSec=30
+
+      [Install]
+      WantedBy=default.target
+
+# ── Fail2ban Exporter ─────────────────────────────────────────────────────────
+# Expose le nombre de bans fail2ban par jail
+- name: Installer fail2ban-exporter (Python)
+  ansible.builtin.pip:
+    name: fail2ban-prometheus-exporter
+    executable: pip3.12
+    state: present
+  become: true
+  failed_when: false
+
+- name: Créer le service fail2ban Exporter
+  ansible.builtin.copy:
+    dest: "{{ ansible_env.HOME }}/.config/systemd/user/fail2ban-exporter.service"
+    mode: "0644"
+    content: |
+      [Unit]
+      Description=Fail2ban Prometheus Exporter
+      After=default.target
+
+      [Service]
+      Type=simple
+      ExecStart=/usr/local/bin/fail2ban-exporter \
+        --port 9191 \
+        --socket /var/run/fail2ban/fail2ban.sock
+      Restart=on-failure
+      RestartSec=30
+
+      [Install]
+      WantedBy=default.target
+
 # ── Prometheus ─────────────────────────────────────────────────────────────────
-# Scrape toutes les 30s (au lieu de 15s par défaut) pour réduire la charge
 - name: Créer le service Prometheus
   ansible.builtin.copy:
     dest: "{{ ansible_env.HOME }}/.config/systemd/user/prometheus.service"
@@ -89,13 +155,14 @@
     content: |
       [Unit]
       Description=Prometheus
-      After=node-exporter.service
+      After=node-exporter.service podman-exporter.service blackbox-exporter.service
 
       [Service]
       Type=simple
       ExecStart=podman run --rm --name prometheus \
         --net=host \
         -v {{ monitoring_data_dir }}/config/prometheus.yml:/etc/prometheus/prometheus.yml:ro,z \
+        -v {{ monitoring_data_dir }}/config/rules:/etc/prometheus/rules:ro,z \
         -v {{ monitoring_data_dir }}/prometheus-data:/prometheus:z \
         docker.io/prom/prometheus:latest \
         --config.file=/etc/prometheus/prometheus.yml \
@@ -147,55 +214,40 @@
       [Install]
       WantedBy=default.target
 
-# ── Activation ─────────────────────────────────────────────────────────────────
+# ── Activation de tous les services ───────────────────────────────────────────
 - name: Recharger systemd utilisateur
   ansible.builtin.systemd:
     daemon_reload: true
     scope: user
 
-- name: Activer et démarrer Podman Exporter
+- name: Activer et démarrer les services monitoring
   ansible.builtin.systemd:
-    name: podman-exporter.service
+    name: "{{ item }}"
     enabled: true
     state: started
     scope: user
-  failed_when: false
-
-- name: Activer et démarrer Node Exporter
-  ansible.builtin.systemd:
-    name: node-exporter.service
-    enabled: true
-    state: started
-    scope: user
-  failed_when: false
-
-- name: Activer et démarrer Prometheus
-  ansible.builtin.systemd:
-    name: prometheus.service
-    enabled: true
-    state: started
-    scope: user
-  failed_when: false
-
-- name: Activer et démarrer Grafana
-  ansible.builtin.systemd:
-    name: grafana.service
-    enabled: true
-    state: started
-    scope: user
+  loop:
+    - podman-exporter.service
+    - node-exporter.service
+    - blackbox-exporter.service
+    - fail2ban-exporter.service
+    - prometheus.service
+    - grafana.service
   failed_when: false
 
 # ── Résumé ─────────────────────────────────────────────────────────────────────
 - name: Résumé monitoring
   ansible.builtin.debug:
     msg:
-      - "════════════════════════════════════════"
-      - "  Monitoring déployé"
-      - "════════════════════════════════════════"
-      - "  Node Exporter : http://{{ ansible_default_ipv4.address }}:{{ monitoring_node_exporter_port }}"
-      - "  Prometheus    : http://{{ ansible_default_ipv4.address }}:{{ monitoring_prometheus_port }}"
-      - "  Grafana       : http://{{ ansible_default_ipv4.address }}:{{ monitoring_grafana_port }}"
-      - "  Login Grafana : admin / rugby2026"
-      - "  Rétention     : {{ monitoring_prometheus_retention }}"
-      - "  Scrape        : toutes les {{ monitoring_prometheus_scrape_interval }}"
-      - "════════════════════════════════════════"
+      - "════════════════════════════════════════════════"
+      - "  Monitoring complet déployé"
+      - "════════════════════════════════════════════════"
+      - "  Node Exporter    : :{{ monitoring_node_exporter_port }}  (host)"
+      - "  Podman Exporter  : :9101  (conteneurs)"
+      - "  Blackbox Exporter: :9115  (HTTP/TCP probes)"
+      - "  Fail2ban Exporter: :9191  (sécurité)"
+      - "  Prometheus        : :{{ monitoring_prometheus_port }}"
+      - "  Grafana           : http://{{ ansible_default_ipv4.address }}:{{ monitoring_grafana_port }}"
+      - "  Login Grafana     : admin / rugby2026"
+      - "  Alertes actives   : disque, RAM, CPU, CVAT, Runner, SSH, fail2ban"
+      - "════════════════════════════════════════════════"

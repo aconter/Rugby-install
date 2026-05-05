@@ -98,6 +98,8 @@
     - "9090/tcp"   # Prometheus
     - "9100/tcp"   # Node Exporter
     - "9101/tcp"   # Podman Exporter
+    - "9115/tcp"   # Blackbox Exporter
+    - "9191/tcp"   # Fail2ban Exporter
     - "3001/tcp"   # Grafana
   failed_when: false
 
