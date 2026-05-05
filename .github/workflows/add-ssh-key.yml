@@ -1,0 +1,33 @@
+name: Ajouter clé SSH Windows
+
+on:
+  workflow_dispatch:
+    inputs:
+      public_key:
+        description: 'Clé publique SSH (ssh-ed25519 AAAA... ou ssh-rsa AAAA...)'
+        required: true
+        type: string
+
+jobs:
+  add-key:
+    runs-on: [self-hosted, linux, almalinux]
+    steps:
+      - name: Ajouter la clé dans authorized_keys
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          touch ~/.ssh/authorized_keys
+          chmod 600 ~/.ssh/authorized_keys
+
+          KEY="${{ inputs.public_key }}"
+
+          # Ne pas ajouter si déjà présente
+          if grep -qF "$KEY" ~/.ssh/authorized_keys 2>/dev/null; then
+            echo "✅ Clé déjà présente"
+          else
+            echo "$KEY" >> ~/.ssh/authorized_keys
+            echo "✅ Clé ajoutée"
+          fi
+
+          echo "--- Clés autorisées actuelles ---"
+          cat ~/.ssh/authorized_keys
