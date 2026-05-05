@@ -1,0 +1,113 @@
+---
+# ── Mises à jour de sécurité automatiques ─────────────────────────────────────
+- name: Installer dnf-automatic
+  ansible.builtin.dnf:
+    name: dnf-automatic
+    state: present
+  become: true
+
+- name: Configurer dnf-automatic (sécurité uniquement)
+  ansible.builtin.lineinfile:
+    path: /etc/dnf/automatic.conf
+    regexp: "{{ item.regexp }}"
+    line: "{{ item.line }}"
+  become: true
+  loop:
+    - { regexp: '^upgrade_type',  line: 'upgrade_type = security' }
+    - { regexp: '^apply_updates', line: 'apply_updates = yes' }
+    - { regexp: '^emit_via',      line: 'emit_via = stdio' }
+
+- name: Activer dnf-automatic.timer (hebdomadaire)
+  ansible.builtin.systemd:
+    name: dnf-automatic.timer
+    enabled: true
+    state: started
+    scope: system
+  become: true
+
+# ── Durcissement SSH ───────────────────────────────────────────────────────────
+- name: Durcir la configuration SSH
+  ansible.builtin.lineinfile:
+    path: /etc/ssh/sshd_config
+    regexp: "{{ item.regexp }}"
+    line: "{{ item.line }}"
+  become: true
+  loop:
+    - { regexp: '^#?PermitRootLogin',        line: 'PermitRootLogin {{ security_ssh_permit_root_login }}' }
+    - { regexp: '^#?PasswordAuthentication', line: 'PasswordAuthentication {{ security_ssh_password_auth }}' }
+    - { regexp: '^#?MaxAuthTries',           line: 'MaxAuthTries {{ security_ssh_max_auth_tries }}' }
+    - { regexp: '^#?X11Forwarding',          line: 'X11Forwarding no' }
+    - { regexp: '^#?AllowAgentForwarding',   line: 'AllowAgentForwarding no' }
+    - { regexp: '^#?PrintMotd',              line: 'PrintMotd no' }
+  notify: restart sshd
+  failed_when: false
+
+# ── fail2ban ───────────────────────────────────────────────────────────────────
+- name: Installer fail2ban
+  ansible.builtin.dnf:
+    name: fail2ban
+    state: present
+  become: true
+
+- name: Configurer fail2ban (jail SSH)
+  ansible.builtin.copy:
+    dest: /etc/fail2ban/jail.local
+    mode: "0644"
+    content: |
+      [DEFAULT]
+      bantime  = {{ security_fail2ban_bantime }}
+      findtime = {{ security_fail2ban_findtime }}
+      maxretry = {{ security_fail2ban_maxretry }}
+      backend  = systemd
+
+      [sshd]
+      enabled = true
+      port    = {{ security_ssh_port }}
+      logpath = %(sshd_log)s
+  become: true
+  notify: restart fail2ban
+
+- name: Activer et démarrer fail2ban
+  ansible.builtin.systemd:
+    name: fail2ban
+    enabled: true
+    state: started
+    scope: system
+  become: true
+  failed_when: false
+
+# ── Firewall ───────────────────────────────────────────────────────────────────
+- name: Activer firewalld
+  ansible.builtin.systemd:
+    name: firewalld
+    enabled: true
+    state: started
+    scope: system
+  become: true
+
+- name: Ports autorisés (SSH + CVAT + monitoring)
+  ansible.builtin.firewalld:
+    port: "{{ item }}"
+    permanent: true
+    state: enabled
+    immediate: true
+  become: true
+  loop:
+    - "22/tcp"
+    - "8080/tcp"   # CVAT
+    - "9090/tcp"   # Prometheus
+    - "9100/tcp"   # Node Exporter
+    - "3001/tcp"   # Grafana
+  failed_when: false
+
+# ── Résumé ─────────────────────────────────────────────────────────────────────
+- name: Résumé sécurité
+  ansible.builtin.debug:
+    msg:
+      - "════════════════════════════════════════"
+      - "  Sécurité configurée"
+      - "════════════════════════════════════════"
+      - "  SSH        : root=non, mdp=non, maxRetry={{ security_ssh_max_auth_tries }}"
+      - "  fail2ban   : ban={{ security_fail2ban_bantime }}s après {{ security_fail2ban_maxretry }} tentatives"
+      - "  Auto-MAJ   : sécurité hebdomadaire (dnf-automatic)"
+      - "════════════════════════════════════════"

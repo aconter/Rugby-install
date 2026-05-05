@@ -1,0 +1,11 @@
+---
+security_ssh_port: 22
+security_ssh_permit_root_login: "no"
+security_ssh_password_auth: "no"
+security_ssh_max_auth_tries: 3
+
+security_fail2ban_maxretry: 5
+security_fail2ban_bantime: 3600    # 1h
+security_fail2ban_findtime: 600    # 10min
+
+security_auto_updates: true

@@ -73,9 +73,9 @@ jobs:
           if [ -n "${{ inputs.tags }}" ]; then
             TAGS_ARG="--tags ${{ inputs.tags }}"
           elif [ "${{ inputs.install_cvat }}" = "true" ]; then
-            TAGS_ARG="--tags system,ssh_keys,podman,repos,images,runner,verify,cvat"
+            TAGS_ARG="--tags system,ssh_keys,podman,repos,images,security,runner,monitoring,verify,cvat"
           else
-            TAGS_ARG="--tags system,ssh_keys,podman,repos,images,runner,verify"
+            TAGS_ARG="--tags system,ssh_keys,podman,repos,images,security,runner,monitoring,verify"
           fi
 
           # Extra-vars CVAT si demandé

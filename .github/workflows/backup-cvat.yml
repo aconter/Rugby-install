@@ -1,0 +1,78 @@
+name: Sauvegarder CVAT
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 3 * * 0'   # Tous les dimanches à 3h du matin
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    name: "Sauvegarde CVAT"
+    runs-on: [self-hosted, linux, almalinux]
+
+    steps:
+      - name: Vérifier que CVAT est en ligne
+        run: |
+          if ! curl -sf http://localhost:8080/api/server/health/ > /dev/null 2>&1; then
+            echo "❌ CVAT ne répond pas sur localhost:8080"
+            exit 1
+          fi
+          echo "✅ CVAT en ligne"
+
+      - name: Créer le dossier de sauvegardes
+        run: mkdir -p "$HOME/cvat-backups"
+
+      - name: Sauvegarder la base de données PostgreSQL
+        run: |
+          DATE=$(date +%Y%m%d_%H%M%S)
+          BACKUP_FILE="$HOME/cvat-backups/cvat_db_${DATE}.sql.gz"
+
+          echo "📦 Dump PostgreSQL → $BACKUP_FILE"
+          cd "$HOME/cvat"
+          podman-compose exec -T cvat_db \
+            pg_dump -U root cvat | gzip > "$BACKUP_FILE"
+
+          SIZE=$(du -sh "$BACKUP_FILE" | cut -f1)
+          echo "✅ Base sauvegardée ($SIZE)"
+
+      - name: Sauvegarder la configuration des projets (labels)
+        run: |
+          DATE=$(date +%Y%m%d_%H%M%S)
+          CONFIG_FILE="$HOME/cvat-backups/cvat_projects_${DATE}.json"
+
+          # Obtenir le token d'authentification
+          TOKEN=$(curl -sf -X POST http://localhost:8080/api/auth/login \
+            -H "Content-Type: application/json" \
+            -d "{\"username\":\"admin\",\"password\":\"$CVAT_PASSWORD\"}" \
+            | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('key',''))" 2>/dev/null || echo "")
+
+          if [ -z "$TOKEN" ]; then
+            echo "⚠️  Authentification CVAT échouée — vérifier le secret CVAT_ADMIN_PASSWORD"
+          else
+            curl -sf "http://localhost:8080/api/projects?page_size=100" \
+              -H "Authorization: Token $TOKEN" \
+              | python3 -m json.tool > "$CONFIG_FILE"
+            echo "✅ Config projets sauvegardée → $CONFIG_FILE"
+          fi
+        env:
+          CVAT_PASSWORD: ${{ secrets.CVAT_ADMIN_PASSWORD }}
+
+      - name: Nettoyer les sauvegardes de plus de 28 jours
+        run: |
+          COUNT=$(find "$HOME/cvat-backups" -name "cvat_*" -mtime +28 | wc -l)
+          find "$HOME/cvat-backups" -name "cvat_*" -mtime +28 -delete
+          echo "🧹 $COUNT ancienne(s) sauvegarde(s) supprimée(s)"
+
+      - name: Résumé des sauvegardes
+        if: always()
+        run: |
+          echo ""
+          echo "📁 Sauvegardes disponibles dans ~/cvat-backups/ :"
+          ls -lh "$HOME/cvat-backups/" 2>/dev/null || echo "(vide)"
+          echo ""
+          TOTAL=$(du -sh "$HOME/cvat-backups/" 2>/dev/null | cut -f1)
+          echo "💾 Espace total utilisé : ${TOTAL:-0}"

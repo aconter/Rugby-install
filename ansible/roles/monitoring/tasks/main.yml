@@ -1,0 +1,165 @@
+---
+# ── Répertoires ────────────────────────────────────────────────────────────────
+- name: Créer les répertoires monitoring
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0755"
+  loop:
+    - "{{ monitoring_data_dir }}"
+    - "{{ monitoring_data_dir }}/prometheus-data"
+    - "{{ monitoring_data_dir }}/grafana-data"
+    - "{{ monitoring_data_dir }}/config"
+
+- name: Déployer la configuration Prometheus
+  ansible.builtin.copy:
+    src: prometheus.yml
+    dest: "{{ monitoring_data_dir }}/config/prometheus.yml"
+    mode: "0644"
+
+# ── Créer le répertoire systemd utilisateur ────────────────────────────────────
+- name: Créer le répertoire systemd utilisateur
+  ansible.builtin.file:
+    path: "{{ ansible_env.HOME }}/.config/systemd/user"
+    state: directory
+    mode: "0755"
+
+# ── Node Exporter ──────────────────────────────────────────────────────────────
+# Collecte les métriques système : CPU, RAM, disque, réseau
+# Collecteurs limités pour minimiser la charge CPU
+- name: Créer le service Node Exporter
+  ansible.builtin.copy:
+    dest: "{{ ansible_env.HOME }}/.config/systemd/user/node-exporter.service"
+    mode: "0644"
+    content: |
+      [Unit]
+      Description=Prometheus Node Exporter
+      After=default.target
+
+      [Service]
+      Type=simple
+      ExecStart=podman run --rm --name node-exporter \
+        --net=host \
+        --pid=host \
+        -v /:/host:ro,rslave,z \
+        docker.io/prom/node-exporter:latest \
+        --path.rootfs=/host \
+        --web.listen-address=:{{ monitoring_node_exporter_port }}
+      ExecStop=podman stop node-exporter || true
+      Restart=on-failure
+      RestartSec=30
+
+      [Install]
+      WantedBy=default.target
+
+# ── Prometheus ─────────────────────────────────────────────────────────────────
+# Scrape toutes les 30s (au lieu de 15s par défaut) pour réduire la charge
+- name: Créer le service Prometheus
+  ansible.builtin.copy:
+    dest: "{{ ansible_env.HOME }}/.config/systemd/user/prometheus.service"
+    mode: "0644"
+    content: |
+      [Unit]
+      Description=Prometheus
+      After=node-exporter.service
+
+      [Service]
+      Type=simple
+      ExecStart=podman run --rm --name prometheus \
+        --net=host \
+        -v {{ monitoring_data_dir }}/config/prometheus.yml:/etc/prometheus/prometheus.yml:ro,z \
+        -v {{ monitoring_data_dir }}/prometheus-data:/prometheus:z \
+        docker.io/prom/prometheus:latest \
+        --config.file=/etc/prometheus/prometheus.yml \
+        --storage.tsdb.path=/prometheus \
+        --storage.tsdb.retention.time={{ monitoring_prometheus_retention }} \
+        --storage.tsdb.min-block-duration={{ monitoring_prometheus_min_block_duration }} \
+        --storage.tsdb.max-block-duration={{ monitoring_prometheus_max_block_duration }} \
+        --storage.tsdb.head-chunks-write-queue-size={{ monitoring_prometheus_memory_chunks }} \
+        --query.max-samples=100000000 \
+        --web.listen-address=:{{ monitoring_prometheus_port }} \
+        --web.enable-lifecycle \
+        --log.level=warn
+      ExecStop=podman stop prometheus || true
+      Restart=on-failure
+      RestartSec=30
+
+      [Install]
+      WantedBy=default.target
+
+# ── Grafana ────────────────────────────────────────────────────────────────────
+- name: Créer le service Grafana
+  ansible.builtin.copy:
+    dest: "{{ ansible_env.HOME }}/.config/systemd/user/grafana.service"
+    mode: "0644"
+    content: |
+      [Unit]
+      Description=Grafana
+      After=prometheus.service
+
+      [Service]
+      Type=simple
+      ExecStart=podman run --rm --name grafana \
+        --net=host \
+        -v {{ monitoring_data_dir }}/grafana-data:/var/lib/grafana:z \
+        -e GF_SERVER_HTTP_PORT={{ monitoring_grafana_port }} \
+        -e GF_AUTH_ANONYMOUS_ENABLED=true \
+        -e GF_AUTH_ANONYMOUS_ORG_ROLE=Viewer \
+        -e GF_USERS_ALLOW_SIGN_UP=false \
+        -e GF_SECURITY_ADMIN_PASSWORD=rugby2026 \
+        -e GF_DATABASE_WAL=true \
+        -e GF_DATAPROXY_TIMEOUT=300 \
+        -e GF_DATAPROXY_KEEP_ALIVE_SECONDS=300 \
+        -e GF_RENDERING_CONCURRENT_RENDER_LIMIT=8 \
+        docker.io/grafana/grafana:latest
+      ExecStop=podman stop grafana || true
+      Restart=on-failure
+      RestartSec=30
+
+      [Install]
+      WantedBy=default.target
+
+# ── Activation ─────────────────────────────────────────────────────────────────
+- name: Recharger systemd utilisateur
+  ansible.builtin.systemd:
+    daemon_reload: true
+    scope: user
+
+- name: Activer et démarrer Node Exporter
+  ansible.builtin.systemd:
+    name: node-exporter.service
+    enabled: true
+    state: started
+    scope: user
+  failed_when: false
+
+- name: Activer et démarrer Prometheus
+  ansible.builtin.systemd:
+    name: prometheus.service
+    enabled: true
+    state: started
+    scope: user
+  failed_when: false
+
+- name: Activer et démarrer Grafana
+  ansible.builtin.systemd:
+    name: grafana.service
+    enabled: true
+    state: started
+    scope: user
+  failed_when: false
+
+# ── Résumé ─────────────────────────────────────────────────────────────────────
+- name: Résumé monitoring
+  ansible.builtin.debug:
+    msg:
+      - "════════════════════════════════════════"
+      - "  Monitoring déployé"
+      - "════════════════════════════════════════"
+      - "  Node Exporter : http://{{ ansible_default_ipv4.address }}:{{ monitoring_node_exporter_port }}"
+      - "  Prometheus    : http://{{ ansible_default_ipv4.address }}:{{ monitoring_prometheus_port }}"
+      - "  Grafana       : http://{{ ansible_default_ipv4.address }}:{{ monitoring_grafana_port }}"
+      - "  Login Grafana : admin / rugby2026"
+      - "  Rétention     : {{ monitoring_prometheus_retention }}"
+      - "  Scrape        : toutes les {{ monitoring_prometheus_scrape_interval }}"
+      - "════════════════════════════════════════"

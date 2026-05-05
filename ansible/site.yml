@@ -23,8 +23,14 @@
     - role: images      # podman build pipeline + dashboard
       tags: images
 
+    - role: security    # durcissement SSH, fail2ban, mises à jour auto
+      tags: security
+
     - role: runner      # GitHub Actions self-hosted runner
       tags: runner
+
+    - role: monitoring  # Node Exporter + Prometheus + Grafana
+      tags: monitoring
 
     - role: verify      # tests de santé + résumé
       tags: verify

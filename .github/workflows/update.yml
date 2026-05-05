@@ -1,0 +1,111 @@
+name: Mettre à jour la machine
+
+on:
+  workflow_dispatch:
+    inputs:
+      update_os:
+        description: 'Mettre à jour les paquets OS (dnf update --security)'
+        required: false
+        type: boolean
+        default: true
+      update_images:
+        description: 'Rebuilder les images Podman (pipeline + dashboard)'
+        required: false
+        type: boolean
+        default: false
+      update_cvat:
+        description: 'Mettre à jour CVAT vers la dernière version taguée'
+        required: false
+        type: boolean
+        default: false
+      reboot:
+        description: 'Redémarrer après mise à jour (si nouveau kernel)'
+        required: false
+        type: boolean
+        default: false
+
+concurrency:
+  group: provision
+  cancel-in-progress: false
+
+jobs:
+  update:
+    name: "Mise à jour machine"
+    runs-on: [self-hosted, linux, almalinux]
+
+    steps:
+      - name: Mise à jour des paquets OS (sécurité uniquement)
+        if: ${{ inputs.update_os == true }}
+        run: |
+          echo "📦 Mise à jour des paquets de sécurité..."
+          sudo dnf update -y --security 2>&1 | tail -20
+          echo "✅ Paquets de sécurité à jour"
+
+      - name: Mettre à jour le code pipeline
+        run: |
+          cd "$HOME/rugby-ai"
+          git checkout main
+          git pull --ff-only
+          echo "✅ Code pipeline à jour ($(git log -1 --format='%h %s'))"
+
+      - name: Rebuilder les images Podman
+        if: ${{ inputs.update_images == true }}
+        run: |
+          WORKSPACE=$(ls -d ~/actions-runner/_work/rugby-ai-bootstrap/rugby-ai-bootstrap 2>/dev/null || echo "")
+          if [ -z "$WORKSPACE" ]; then
+            echo "❌ Workspace runner introuvable"
+            exit 1
+          fi
+          echo "🔨 Rebuild de l'image pipeline..."
+          podman build -f "$WORKSPACE/containers/Containerfile.pipeline" \
+            -t rugby-ai/pipeline:latest "$WORKSPACE" 2>&1 | tail -10
+          echo "✅ Image pipeline reconstruite"
+
+      - name: Mettre à jour CVAT
+        if: ${{ inputs.update_cvat == true }}
+        run: |
+          echo "⚠️  Arrêt temporaire de CVAT..."
+          systemctl --user stop cvat.service || true
+          sleep 5
+
+          cd "$HOME/cvat"
+          git fetch origin --tags
+          LATEST=$(git tag | grep '^v' | sort -V | tail -1)
+          CURRENT=$(git describe --tags 2>/dev/null || echo "inconnu")
+          echo "   Version actuelle : $CURRENT"
+          echo "   Version cible    : $LATEST"
+
+          if [ "$CURRENT" = "$LATEST" ]; then
+            echo "✅ CVAT déjà à jour ($LATEST)"
+          else
+            git checkout "$LATEST"
+            podman-compose pull 2>&1 | tail -10
+            echo "✅ CVAT mis à jour : $CURRENT → $LATEST"
+          fi
+
+          systemctl --user start cvat.service
+          echo "✅ CVAT redémarré"
+
+      - name: Redémarrer la machine
+        if: ${{ inputs.reboot == true }}
+        run: |
+          echo "🔄 Redémarrage planifié dans 1 minute..."
+          sudo shutdown -r +1 "Redémarrage post-mise à jour" &
+          echo "✅ La machine redémarrera dans 1 min — le runner reviendra en ligne automatiquement"
+
+      - name: Résumé
+        if: always()
+        run: |
+          echo ""
+          echo "══════════════════════════════════════"
+          echo "  RÉSUMÉ MISE À JOUR"
+          echo "══════════════════════════════════════"
+          echo "  OS packages  : ${{ inputs.update_os }}"
+          echo "  Images       : ${{ inputs.update_images }}"
+          echo "  CVAT         : ${{ inputs.update_cvat }}"
+          echo "  Reboot       : ${{ inputs.reboot }}"
+          echo "  Kernel       : $(uname -r)"
+          echo "  Uptime       : $(uptime -p)"
+          echo "  Disque       : $(df -h / | tail -1 | awk '{print $3 "/" $2 " (" $5 " utilisé)"}')"
+          echo "  RAM libre    : $(free -h | grep Mem | awk '{print $7 " / " $2}')"
+          echo "══════════════════════════════════════"
