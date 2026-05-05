@@ -72,6 +72,7 @@ jobs:
       - name: Mettre à jour le code pipeline
         run: |
           cd "$HOME/rugby-ai"
+          git checkout main
           git pull --ff-only
 
       - name: Préparer la vidéo (réduction FPS si demandé)
@@ -85,7 +86,7 @@ jobs:
             if [ ! -f "$DEST" ]; then
               echo "🎬 Réduction FPS : ${{ inputs.fps }} fps → $DEST"
               # On utilise ffmpeg du conteneur pipeline (supporte H.264 High profile)
-              podman run --rm \
+              timeout 3600 podman run --rm \
                 -v "$HOME/rugby-videos:/data:z" \
                 --entrypoint ffmpeg \
                 rugby-ai/pipeline:latest \

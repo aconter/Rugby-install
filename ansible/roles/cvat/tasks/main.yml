@@ -251,5 +251,5 @@
       - "════════════════════════════════════════"
       - "  URL     : http://{{ ansible_default_ipv4.address }}:{{ cvat_port }}"
       - "  Login   : {{ cvat_superuser }}"
-      - "  Windows : http://192.168.1.26:{{ cvat_port }}"
+      - "  Windows : http://{{ ansible_default_ipv4.address }}:{{ cvat_port }}"
       - "════════════════════════════════════════"
