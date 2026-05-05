@@ -13,3 +13,9 @@ scrape_configs:
   - job_name: prometheus
     static_configs:
       - targets: ['localhost:9090']
+
+  - job_name: podman
+    static_configs:
+      - targets: ['localhost:9101']
+        labels:
+          instance: rugby-ai-server

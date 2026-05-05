@@ -24,6 +24,34 @@
     state: directory
     mode: "0755"
 
+# ── Podman Exporter ───────────────────────────────────────────────────────────
+# Supervise chaque conteneur Podman : CPU, RAM, état, réseau, disque
+- name: Créer le service Podman Exporter
+  ansible.builtin.copy:
+    dest: "{{ ansible_env.HOME }}/.config/systemd/user/podman-exporter.service"
+    mode: "0644"
+    content: |
+      [Unit]
+      Description=Prometheus Podman Exporter
+      After=default.target
+
+      [Service]
+      Type=simple
+      Environment=CONTAINER_HOST=unix:///run/user/{{ ansible_user_uid }}/podman/podman.sock
+      ExecStart=podman run --rm --name podman-exporter \
+        --net=host \
+        -v /run/user/{{ ansible_user_uid }}/podman/podman.sock:/run/podman/podman.sock:ro,z \
+        -e CONTAINER_HOST=unix:///run/podman/podman.sock \
+        quay.io/navidys/prometheus-podman-exporter:latest \
+        --collector.enable-all \
+        --web.listen-address=:9101
+      ExecStop=podman stop podman-exporter || true
+      Restart=on-failure
+      RestartSec=30
+
+      [Install]
+      WantedBy=default.target
+
 # ── Node Exporter ──────────────────────────────────────────────────────────────
 # Collecte les métriques système : CPU, RAM, disque, réseau
 # Collecteurs limités pour minimiser la charge CPU
@@ -124,6 +152,14 @@
   ansible.builtin.systemd:
     daemon_reload: true
     scope: user
+
+- name: Activer et démarrer Podman Exporter
+  ansible.builtin.systemd:
+    name: podman-exporter.service
+    enabled: true
+    state: started
+    scope: user
+  failed_when: false
 
 - name: Activer et démarrer Node Exporter
   ansible.builtin.systemd:
