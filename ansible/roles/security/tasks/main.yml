@@ -86,11 +86,9 @@
   become: true
 
 - name: Ports autorisés (SSH + CVAT + monitoring)
-  ansible.builtin.firewalld:
-    port: "{{ item }}"
-    permanent: true
-    state: enabled
-    immediate: true
+  ansible.builtin.shell: |
+    firewall-cmd --permanent --add-port={{ item }} 2>/dev/null || true
+    firewall-cmd --add-port={{ item }} 2>/dev/null || true
   become: true
   loop:
     - "22/tcp"
@@ -101,7 +99,7 @@
     - "9115/tcp"   # Blackbox Exporter
     - "9191/tcp"   # Fail2ban Exporter
     - "3001/tcp"   # Grafana
-  failed_when: false
+  changed_when: false
 
 # ── Résumé ─────────────────────────────────────────────────────────────────────
 - name: Résumé sécurité
