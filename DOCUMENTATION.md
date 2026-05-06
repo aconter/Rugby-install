@@ -1,7 +1,7 @@
 # Rugby AI Bootstrap — Documentation complète
 
 > **Pour qui ?** Un débutant qui n'a jamais touché à Ansible, Podman ou GitHub Actions.  
-> **Objectif :** Comprendre comment une machine AlmaLinux est provisionnée automatiquement, de zéro jusqu'à CVAT accessible dans le navigateur.
+> **Objectif :** Comprendre comment une machine AlmaLinux est provisionnée automatiquement, de zéro jusqu'à CVAT, Grafana et la supervision complète.
 
 ---
 
@@ -15,8 +15,10 @@
 6. [Les rôles Ansible détaillés](#6-les-rôles-ansible-détaillés)
 7. [Podman rootless — comment ça marche](#7-podman-rootless--comment-ça-marche)
 8. [CVAT — déploiement détaillé](#8-cvat--déploiement-détaillé)
-9. [SELinux — pourquoi et comment](#9-selinux--pourquoi-et-comment)
-10. [Dépannage](#10-dépannage)
+9. [Sécurité](#9-sécurité)
+10. [Monitoring — Prometheus & Grafana](#10-monitoring--prometheus--grafana)
+11. [SELinux — pourquoi et comment](#11-selinux--pourquoi-et-comment)
+12. [Dépannage](#12-dépannage)
 
 ---
 
@@ -28,6 +30,7 @@ Ce projet permet de **préparer automatiquement une machine Linux** pour faire d
 - Détecter les joueurs et le ballon avec **YOLOv8**
 - Annoter des vidéos avec **CVAT** (outil d'annotation)
 - Entraîner un modèle sur les annotations
+- Superviser toute l'infrastructure avec **Prometheus + Grafana**
 
 Tout est automatisé : un seul clic sur GitHub suffit pour installer l'intégralité de l'environnement.
 
@@ -36,45 +39,39 @@ Tout est automatisé : un seul clic sur GitHub suffit pour installer l'intégral
 ```mermaid
 graph TB
     subgraph Windows["💻 Windows (ton PC)"]
-        Browser["🌐 Navigateur\nhttp://192.168.1.26:8080"]
+        Browser["🌐 Navigateur\nCVAT :8080 | Grafana :3001"]
         GH["🐙 GitHub\nrepository"]
     end
 
-    subgraph AlmaLinux["🖥️ AlmaLinux 10.1 (192.168.1.26)"]
-        Runner["⚙️ GitHub Actions Runner\n(écoute les jobs)"]
-        Ansible["📋 Ansible\n(configure la machine)"]
+    subgraph AlmaLinux["🖥️ AlmaLinux 10"]
+        Runner["⚙️ GitHub Actions Runner"]
+        Ansible["📋 Ansible"]
 
         subgraph Podman["🐋 Podman rootless"]
-            CVAT["CVAT\n(annotation vidéo)"]
-            Pipeline["rugby-ai/pipeline\n(YOLOv8 + PyTorch)"]
-            Dashboard["rugby-ai/dashboard\n(statistiques)"]
+            CVAT["CVAT :8080\n(annotation vidéo)"]
+            Pipeline["rugby-ai/pipeline\n(YOLOv8)"]
+
+            subgraph Monitoring["📊 Monitoring"]
+                Prometheus["Prometheus :9090"]
+                Grafana["Grafana :3001"]
+                NodeExp["Node Exporter :9100"]
+                PodmanExp["Podman Exporter :9101"]
+                Blackbox["Blackbox Exporter :9115"]
+                Fail2banExp["Fail2ban Exporter :9191"]
+            end
+        end
+
+        subgraph Security["🔒 Sécurité"]
+            Fail2ban["fail2ban"]
+            SSH["SSH durci"]
+            AutoMAJ["MAJ auto\n(security-update.timer)"]
         end
     end
 
-    GH -->|"1 - Déclenche le workflow"| Runner
-    Runner -->|"2 - Exécute"| Ansible
-    Ansible -->|"3 - Configure"| Podman
-    Browser -->|"4 - Accède à CVAT"| CVAT
-```
-
-### Flux d'exécution complet
-
-```mermaid
-sequenceDiagram
-    participant Dev as 👤 Toi (Windows)
-    participant GH as 🐙 GitHub Actions
-    participant Runner as ⚙️ Runner (AlmaLinux)
-    participant Ansible as 📋 Ansible
-    participant Machine as 🖥️ AlmaLinux
-
-    Dev->>GH: Clique "Run workflow"
-    GH->>Runner: Envoie le job
-    Runner->>Ansible: ansible-playbook site.yml
-    Ansible->>Machine: Rôle system (packages)
-    Ansible->>Machine: Rôle podman (conteneurs)
-    Ansible->>Machine: Rôle images (build YOLOv8)
-    Ansible->>Machine: Rôle cvat (outil annotation)
-    Machine-->>Dev: CVAT accessible sur :8080
+    GH -->|"Déclenche workflow"| Runner
+    Runner -->|"Exécute"| Ansible
+    Browser -->|"Accède"| CVAT
+    Browser -->|"Supervise"| Grafana
 ```
 
 ---
@@ -85,23 +82,30 @@ sequenceDiagram
 
 | Élément | Version | Rôle |
 |---------|---------|------|
-| AlmaLinux | 10.1 | OS hôte |
+| AlmaLinux | 10.x | OS hôte |
 | Podman | 5.6+ | Moteur de conteneurs |
 | Python | 3.12 | Runtime IA |
 | Ansible | core | Outil d'automatisation |
 
-### Sur GitHub
+### Secrets GitHub
 
-| Élément | Où le configurer |
-|---------|-----------------|
-| `RUGBY_GIT_SSH_PRIVATE_KEY` | Settings → Secrets → Actions |
-| `DEPLOY_SSH_PRIVATE_KEY` | Settings → Secrets → Actions |
-| Self-hosted runner | Settings → Actions → Runners |
+| Secret | Où | Valeur |
+|--------|----|--------|
+| `RUGBY_GIT_SSH_PRIVATE_KEY` | Settings → Secrets → Actions | Clé SSH privée de la machine |
+| `CVAT_ADMIN_PASSWORD` | Settings → Secrets → Actions | Mot de passe admin CVAT |
 
-### Réseau
+### Ports utilisés
 
-La machine doit être accessible depuis Windows sur le même réseau local.  
-IP fixe recommandée : `192.168.1.26`
+| Port | Service | Accès |
+|------|---------|-------|
+| 22 | SSH | Réseau local |
+| 8080 | CVAT | Réseau local |
+| 3001 | Grafana | Réseau local |
+| 9090 | Prometheus | Local seulement |
+| 9100 | Node Exporter | Local seulement |
+| 9101 | Podman Exporter | Local seulement |
+| 9115 | Blackbox Exporter | Local seulement |
+| 9191 | Fail2ban Exporter | Local seulement |
 
 ---
 
@@ -112,14 +116,17 @@ rugby-ai-bootstrap/
 ├── .github/
 │   └── workflows/
 │       ├── provision.yml        ← Provisionner une machine complète
-│       ├── build-images.yml     ← Rebuilder les images Docker
+│       ├── analyze.yml          ← Analyser une vidéo (YOLOv8)
+│       ├── update.yml           ← Mettre à jour la machine
+│       ├── backup-cvat.yml      ← Sauvegarder les annotations CVAT
+│       ├── add-ssh-key.yml      ← Ajouter une clé SSH Windows
 │       ├── lint.yml             ← Vérifier la qualité du code
 │       └── reinstall-runner.yml ← Réparer le runner si KO
 │
 ├── ansible/
 │   ├── site.yml                 ← Point d'entrée Ansible
 │   ├── inventory/
-│   │   └── localhost.ini        ← Inventaire (la machine cible)
+│   │   └── localhost.ini
 │   ├── group_vars/
 │   │   └── all.yml              ← Variables globales
 │   └── roles/
@@ -129,167 +136,142 @@ rugby-ai-bootstrap/
 │       ├── repos/               ← Dépôts git (rugby-ai)
 │       ├── images/              ← Build images pipeline/dashboard
 │       ├── runner/              ← GitHub Actions runner
+│       ├── security/            ← fail2ban, SSH, mises à jour auto
+│       ├── monitoring/          ← Prometheus, Grafana, exporters
 │       ├── verify/              ← Tests de vérification
 │       └── cvat/                ← Outil d'annotation vidéo
 │
 ├── containers/
-│   ├── Containerfile.pipeline   ← Image YOLOv8 + PyTorch + OpenCV
+│   ├── Containerfile.pipeline   ← Image YOLOv8 + PyTorch + ffmpeg
 │   └── Containerfile.dashboard  ← Image dashboard stats
 │
-├── requirements-pipeline.txt    ← Dépendances Python pipeline
-└── requirements-dashboard.txt   ← Dépendances Python dashboard
+└── grafana-dashboards/
+    └── podman-containers.json   ← Dashboard Grafana complet
 ```
 
 ---
 
 ## 4. Les Workflows GitHub Actions
 
-### Qu'est-ce qu'un workflow ?
-
-Un workflow est un **script automatisé** déclenché par un événement sur GitHub (push, clic manuel…).  
-Chaque workflow tourne sur un **runner** — ici ta machine AlmaLinux qui écoute en permanence.
-
-```mermaid
-flowchart LR
-    A["🖱️ Tu cliques\nRun workflow"] --> B["GitHub Actions\nenvoie le job"]
-    B --> C["Runner sur\nAlmaLinux reçoit"]
-    C --> D["Exécute les\nsteps du workflow"]
-    D --> E["✅ Succès\nou ❌ Erreur"]
-```
-
----
-
 ### 4.1 Provision Machine (`provision.yml`)
 
-**Quand l'utiliser :** Installation initiale ou réinstallation complète d'une machine.
+**Quand l'utiliser :** Installation initiale ou réinstallation complète.
 
-**Paramètres disponibles :**
+**Paramètres :**
 
-| Paramètre | Type | Description |
-|-----------|------|-------------|
-| `tags` | texte | Rôles à jouer (vide = tous sauf cvat) |
-| `install_cvat` | case à cocher | Installer CVAT ? |
-| `cvat_password` | texte | Mot de passe admin CVAT |
+| Paramètre | Description |
+|-----------|-------------|
+| `tags` | Rôles à jouer (vide = tous sauf cvat) |
+| `install_cvat` | Installer CVAT ? |
+| `cvat_password` | Mot de passe admin CVAT |
 
-**Ce qui se passe en détail :**
+**Rôles exécutés dans l'ordre :**
 
-```mermaid
-flowchart TD
-    A["▶️ Run workflow"] --> B["Checkout du code"]
-    B --> C["Installer Ansible"]
-    C --> D["Préparer clé SSH\n→ /tmp/rugby_git_key.pem"]
-    D --> E{install_cvat ?}
-    E -->|Non| F["Tags: system,ssh_keys,\npodman,repos,images,\nrunner,verify"]
-    E -->|Oui| G["Tags: ...+ cvat\n+ cvat_password"]
-    F --> H["ansible-playbook site.yml"]
-    G --> H
-    H --> I["Nettoyer /tmp\n(clés SSH)"]
+```
+system → ssh_keys → podman → repos → images → runner → security → monitoring → verify → [cvat]
 ```
 
-> **Sécurité :** La clé SSH privée est écrite dans `/tmp` avec `chmod 600` et supprimée en fin de job (`if: always()`), même en cas d'erreur.
+> **Sécurité :** La clé SSH privée est écrite dans `/tmp` avec `chmod 600` et supprimée en fin de job (`if: always()`).
 
 ---
 
-### 4.2 Build & Push Images (`build-images.yml`)
+### 4.2 Analyser une vidéo (`analyze.yml`)
 
-**Quand l'utiliser :** Quand tu modifies le code Python du pipeline ou du dashboard.
+**Quand l'utiliser :** Pour lancer la détection YOLOv8 sur un match.
 
-**Ce qui se passe :**
+**Paramètres :**
 
-```mermaid
-flowchart LR
-    A["Push sur main\nOU clic manuel"] --> B["Build pipeline\nubuntu-latest"]
-    A --> C["Build dashboard\nubuntu-latest"]
-    B --> D["Push vers\nghcr.io/aconter/\nrugby-ai-pipeline:latest"]
-    C --> E["Push vers\nghcr.io/aconter/\nrugby-ai-dashboard:latest"]
-```
+| Paramètre | Défaut | Description |
+|-----------|--------|-------------|
+| `video` | — | Nom du fichier dans `~/rugby-videos/` |
+| `mode` | `track` | `detect` ou `track` (avec IDs) |
+| `fps` | `5` | Frames par seconde à analyser |
+| `model` | `yolov8n.pt` | Modèle YOLO |
+| `classes` | `0 32` | Classes à détecter (0=joueur, 32=ballon) |
+| `no_video` | coché | Ne pas générer la vidéo annotée |
+| `export_json` | coché | Exporter les détections en JSON |
 
-Les images sont stockées dans le **GitHub Container Registry** (ghcr.io) et téléchargées lors du provisioning.
+**Résultats dans `~/rugby-ai/data/outputs/` :**
+- `<video>_track_results.json` — positions joueurs par frame
+- `<video>_track_annotated.mp4` — vidéo annotée (si `no_video` décoché)
 
-**Déclenchement automatique :** si tu modifies un fichier dans `containers/` ou `requirements-*.txt`, le build se lance tout seul.
+**Durées estimées (vidéo 95 min) :**
 
----
+| FPS | Durée |
+|-----|-------|
+| 50fps (original) | ~12 heures |
+| 5fps | ~1h15 |
+| 2fps | ~30 min |
 
-### 4.3 Lint & Validate (`lint.yml`)
-
-**Quand l'utiliser :** Automatiquement à chaque push/PR. Pas besoin de le lancer manuellement.
-
-**3 vérifications en parallèle :**
-
-```mermaid
-flowchart TD
-    A["Push / Pull Request"] --> B["ansible-lint\n(qualité Ansible)"]
-    A --> C["shellcheck\n(qualité scripts bash)"]
-    A --> D["hadolint\n(qualité Containerfiles)"]
-    B --> E["✅ ou ❌"]
-    C --> E
-    D --> E
-```
+> **ffmpeg :** L'image pipeline utilise un binaire ffmpeg statique (johnvansickle.com) pour supporter H.264 High Profile, absent des dépôts EL10.
 
 ---
 
-### 4.4 Reinstall Runner (`reinstall-runner.yml`)
+### 4.3 Mettre à jour la machine (`update.yml`)
 
-**Quand l'utiliser :** Uniquement si le runner tombe et ne répond plus. Ce workflow tourne sur `ubuntu-latest` (GitHub cloud) et se connecte en SSH à ta machine pour le réparer.
+**Quand l'utiliser :** Maintenir la machine à jour sans tout réinstaller.
 
-**Paramètres requis :**
-- IP de la machine
-- Utilisateur SSH (`antoine`)
-- Token runner (depuis GitHub Settings → Actions → Runners → New self-hosted runner)
+| Option | Description |
+|--------|-------------|
+| `update_os` | Patches de sécurité OS |
+| `update_images` | Rebuild l'image YOLOv8 pipeline |
+| `update_cvat` | Mise à jour vers dernière version CVAT |
+| `reboot` | Redémarre si nouveau kernel |
+
+---
+
+### 4.4 Sauvegarder CVAT (`backup-cvat.yml`)
+
+**Quand l'utiliser :** Avant une réinstallation, ou manuellement.
+
+- Dump PostgreSQL complet + export projets CVAT via API
+- Sauvegarde dans `~/cvat-backups/` (conservée 28 jours)
+- **Automatique chaque dimanche à 3h du matin**
+
+> **Important :** Les volumes Podman survivent à un `provision.yml` normal. Seuls `podman-compose down -v`, `podman volume prune` ou `podman system reset` les détruisent.
+
+---
+
+### 4.5 Ajouter une clé SSH (`add-ssh-key.yml`)
+
+**Quand l'utiliser :** Après le premier provisioning qui durcit SSH (plus de mot de passe).
+
+Coller la clé publique Windows (`~/.ssh/id_ed25519.pub`) dans le champ `public_key`.
+
+---
+
+### 4.6 Lint & Validate (`lint.yml`)
+
+Automatique à chaque push. Vérifie : ansible-lint, shellcheck, hadolint.
+
+---
+
+### 4.7 Reinstall Runner (`reinstall-runner.yml`)
+
+Uniquement si le runner tombe. Se connecte en SSH depuis GitHub cloud pour le réparer.
 
 ---
 
 ## 5. Ansible — concepts de base
-
-### Qu'est-ce qu'Ansible ?
-
-Ansible est un outil qui **automatise la configuration d'une machine** à distance (ou en local). Il lit des fichiers YAML qui décrivent l'état désiré, et applique les changements nécessaires.
-
-**Principe fondamental : idempotence**  
-Si tu lances le playbook 10 fois de suite, le résultat est toujours le même. Ansible ne refait que ce qui est nécessaire.
 
 ### Vocabulaire
 
 | Terme | Définition |
 |-------|-----------|
 | **Playbook** | Le script principal (`site.yml`) |
-| **Rôle** | Un groupe de tâches pour un sujet précis (ex: podman) |
-| **Tâche (task)** | Une action élémentaire (installer un package, copier un fichier…) |
+| **Rôle** | Un groupe de tâches pour un sujet précis |
+| **Tâche** | Une action élémentaire |
 | **Inventaire** | La liste des machines cibles |
-| **Variables** | Valeurs paramétrables (IP, version, mot de passe…) |
-| **Tag** | Étiquette sur une tâche pour l'exécuter sélectivement |
+| **Variables** | Valeurs paramétrables |
+| **Tag** | Étiquette pour exécuter sélectivement |
 
-### Structure d'un playbook
+**Idempotence :** si tu lances le playbook 10 fois, le résultat est toujours le même.
 
-```mermaid
-flowchart TD
-    A["site.yml\n(playbook)"] --> B["Rôle system"]
-    A --> C["Rôle podman"]
-    A --> D["Rôle images"]
-    A --> E["Rôle runner"]
-    A --> F["Rôle verify"]
-    A --> G["Rôle cvat\n(optionnel)"]
-
-    B --> B1["task: installer git"]
-    B --> B2["task: installer python3.12"]
-    B --> B3["task: installer podman"]
-
-    C --> C1["task: configurer subuid"]
-    C --> C2["task: activer socket"]
-    C --> C3["task: tester podman ok"]
-```
-
-### Comment Ansible s'exécute ici
-
-Ansible tourne **directement sur la machine** (pas via SSH) car le runner est sur la même machine :
-
+Ansible tourne **directement sur la machine** (pas via SSH) :
 ```ini
-# ansible/inventory/localhost.ini
 [local]
 localhost ansible_connection=local
 ```
-
-`ansible_connection=local` signifie "pas de SSH, exécuter en local directement".
 
 ---
 
@@ -297,436 +279,334 @@ localhost ansible_connection=local
 
 ### 6.1 Rôle `system` — Packages OS
 
-**But :** Installer tous les outils système nécessaires.
-
-```mermaid
-flowchart TD
-    A["system"] --> B["Rafraîchir cache dnf"]
-    B --> C["Installer EPEL\n(dépôt extra packages)"]
-    C --> D["Activer CRB\n(CodeReady Builder)"]
-    D --> E["Ajouter RPM Fusion\n(pour ffmpeg)"]
-    E --> F["Installer packages\ngit, curl, python3.12,\ngcc, cmake, htop..."]
-    F --> G{"GPU NVIDIA\ndétecté ?"}
-    G -->|Oui| H["Installer CUDA\n+ driver NVIDIA"]
-    G -->|Non| I["CPU seul — OK"]
-```
-
-**Packages installés :**
-- `python3.12` + `python3.12-pip` → runtime IA
-- `gcc`, `cmake` → compilation des extensions Python
-- `mesa-libGL`, `glib2-devel` → dépendances OpenCV
-- `ffmpeg` → traitement vidéo *(non bloquant si conflit)*
-
-> **Pourquoi `failed_when: false` sur ffmpeg ?**  
-> Il existe un conflit connu entre RPM Fusion et EPEL 10 sur AlmaLinux. ffmpeg peut être absent sans bloquer le reste.
+Installe : `python3.12`, `git`, `curl`, `gcc`, `cmake`, `mesa-libGL`, `ffmpeg` (non bloquant si conflit EL10).
 
 ---
 
 ### 6.2 Rôle `ssh_keys` — Clés SSH
 
-**But :** Déposer la clé SSH privée sur la machine pour cloner les repos GitHub privés.
-
-La clé est transmise depuis le secret GitHub `RUGBY_GIT_SSH_PRIVATE_KEY` → variable Ansible → fichier `~/.ssh/rugby_ai_ed25519` sur la machine.
+Dépose la clé SSH privée (`RUGBY_GIT_SSH_PRIVATE_KEY`) pour cloner les repos GitHub privés.
 
 ---
 
 ### 6.3 Rôle `podman` — Moteur de conteneurs
 
-**But :** Installer et configurer Podman en mode **rootless** (sans root).
-
-```mermaid
-flowchart TD
-    A["podman"] --> B["Installer podman\n+ podman-compose"]
-    B --> C["Configurer subuid/subgid\npour mode rootless"]
-    C --> D["Créer config containers\n~/.config/containers/"]
-    D --> E["Configurer registries\ndocker.io, quay.io..."]
-    E --> F["Activer podman.socket\n(API compatible Docker)"]
-    F --> G["Alias docker=podman\ndans .bashrc"]
-    G --> H["podman system migrate\n(migration état interne)"]
-    H --> I["Test: podman run alpine\necho 'podman ok'"]
-```
-
-**Qu'est-ce que le mode rootless ?**
-
-```mermaid
-graph LR
-    subgraph Normal["Mode normal (root)"]
-        Root["root\n(dangereux)"] --> Container1["conteneur"]
-    end
-
-    subgraph Rootless["Mode rootless (notre config)"]
-        Antoine["antoine\n(utilisateur normal)"] --> Namespace["user namespace\nUID mapping"]
-        Namespace --> Container2["conteneur\n(root apparent)"]
-        Container2 -.->|"réellement"| Antoine
-    end
-```
-
-Avec le mode rootless, même si un conteneur est compromis, il ne peut pas obtenir les droits root sur la machine hôte.
-
-**subuid/subgid — le mapping d'UIDs**
-
-```
-antoine: 100000-165535
-```
-L'utilisateur `antoine` (UID 1000) peut "simuler" les UIDs 100000 à 165535 à l'intérieur de ses conteneurs. C'est ce qui permet à un conteneur de faire tourner un processus root (UID 0) sans que ce soit vraiment root sur la machine.
+Configure Podman en mode **rootless** : subuid/subgid, socket API compatible Docker, `loginctl enable-linger`.
 
 ---
 
 ### 6.4 Rôle `repos` — Dépôts Git
 
-**But :** Cloner les repos de code sur la machine.
-
-| Repo | Destination |
-|------|------------|
-| `rugby-ai` | `~/rugby-ai/` |
-| `rugby-ai-config` | `~/rugby-ai-config/` *(optionnel)* |
-
-Crée aussi les dossiers de données :
-- `~/rugby-videos/` → vidéos de match brutes
-- `~/rugby-ai/data/tagged/` → données annotées
-- `~/rugby-ai/data/outputs/` → résultats détection
-- `~/rugby-ai/models/` → modèles YOLO entraînés
+Clone `rugby-ai` → `~/rugby-ai/`. Crée les dossiers :
+- `~/rugby-videos/` — vidéos brutes
+- `~/rugby-ai/data/outputs/` — résultats détection
+- `~/rugby-ai/models/` — modèles entraînés
 
 ---
 
 ### 6.5 Rôle `images` — Build des images
 
-**But :** Construire les images Podman localement sur la machine.
+Construit localement `rugby-ai/pipeline:latest` et `rugby-ai/dashboard:latest`.
 
-```mermaid
-flowchart TD
-    A["images"] --> B{"rugby-ai/pipeline:latest\nexiste ?"}
-    B -->|Non| C["Build depuis\nContainerfile.pipeline"]
-    B -->|Oui| D["Skip — déjà présente"]
-    A --> E{"rugby-ai/dashboard:latest\nexiste ?"}
-    E -->|Non| F["Build depuis\nContainerfile.dashboard"]
-    E -->|Oui| G["Skip — déjà présente"]
-```
-
-**Containerfile.pipeline — ce qu'il installe :**
-
-```mermaid
-graph TD
-    A["AlmaLinux 10\n(base)"] --> B["Python 3.12\n+ outils C"]
-    B --> C["ffmpeg\n(vidéo)"]
-    C --> D["pip install\nrequirements-pipeline.txt"]
-    D --> E["PyTorch\nOpenCV\nUltralytics YOLO\nDeepSort..."]
-    E --> F["Image prête\nrugby-ai/pipeline:latest"]
-```
+**Containerfile.pipeline installe :** Python 3.12, ffmpeg statique (H.264), PyTorch, OpenCV, Ultralytics YOLO, ByteTrack.
 
 ---
 
 ### 6.6 Rôle `runner` — GitHub Actions Runner
 
-**But :** Installer le démon qui écoute les jobs GitHub Actions.
-
-```mermaid
-flowchart TD
-    A["runner"] --> B{"config.sh\nexiste ?"}
-    B -->|Non| C["Télécharger runner\nv2.x.x depuis GitHub"]
-    C --> D["Extraire l'archive"]
-    D --> E["Configurer avec\ntoken + labels"]
-    B -->|Oui| F["Déjà installé — skip"]
-    E --> G["Corriger SELinux\n(bin_t sur ~/actions-runner)"]
-    G --> H["Installer service systemd\n(svc.sh install)"]
-    H --> I["Démarrer le service\nactions.runner.*.service"]
-    F --> I
-    I --> J["✅ Runner actif\n(écoute les jobs)"]
-```
-
-> **Pourquoi SELinux bin_t ?**  
-> Le runner s'exécute depuis le home de l'utilisateur. SELinux bloque par défaut l'exécution de binaires depuis `/home`. Le type `bin_t` autorise cette exécution.
+Installe le démon qui écoute les jobs. Corrige SELinux (`bin_t`) pour l'exécution depuis `/home`.
 
 ---
 
-### 6.7 Rôle `verify` — Vérification finale
-
-**But :** S'assurer que tout fonctionne avant de terminer.
+### 6.7 Rôle `security` — Sécurité
 
 ```mermaid
 flowchart TD
-    A["verify"] --> B["python3.12 --version ✓"]
-    A --> C["git --version ✓"]
-    A --> D["podman --version ✓"]
-    A --> E["ffmpeg -version\n(non bloquant)"]
-    A --> F["podman image exists\npipeline + dashboard ✓"]
-    A --> G["~/rugby-ai/.git existe ✓"]
-    A --> H["Test imports Python\ndans le conteneur"]
-    H --> I["import torch ✓\nimport cv2 ✓\nfrom ultralytics import YOLO ✓"]
-    I --> J["Afficher résumé\nOS / CPU / RAM / Python"]
+    A["security"] --> B["Mises à jour auto\nsecurity-update.timer\n(dimanche 3h)"]
+    A --> C["SSH durci\nroot=non, mdp=non\nMaxAuthTries=3"]
+    A --> D["fail2ban\nSSH jail\nban=1h après 5 échecs"]
+    A --> E["firewalld\nports autorisés"]
 ```
+
+**Détail des mesures :**
+
+| Mesure | Configuration |
+|--------|--------------|
+| `PermitRootLogin` | no |
+| `PasswordAuthentication` | no |
+| `MaxAuthTries` | 3 |
+| fail2ban bantime | 3600s (1h) |
+| fail2ban maxretry | 5 tentatives |
+| Mises à jour auto | `dnf upgrade --security` chaque dimanche |
+
+> **Attention :** Après le premier provisioning, la connexion SSH par mot de passe est désactivée. Utiliser le workflow **Ajouter une clé SSH** pour ajouter sa clé publique Windows.
 
 ---
 
-### 6.8 Rôle `cvat` — Outil d'annotation vidéo
+### 6.8 Rôle `monitoring` — Supervision complète
 
-C'est le rôle le plus complexe. Il déploie CVAT (Computer Vision Annotation Tool), une application web avec ~15 services.
+Déploie 6 services de monitoring comme services systemd utilisateur :
 
 ```mermaid
-flowchart TD
-    A["cvat"] --> B["1. loginctl enable-linger\n⚠️ EN PREMIER"]
-    B --> C["2. Vérifier/nettoyer\n~/cvat/ si non-git"]
-    C --> D["3. git clone opencv/cvat\nv2.18.0 — depth 1"]
-    D --> E["4. Activer podman.socket"]
-    E --> F["5. chmod 666 socket\n(Traefik peut lire)"]
-    F --> G["6. docker-compose.override.yml\n(socket + SELinux :z)"]
-    G --> H["7. .env CVAT\n(CVAT_HOST=IP réelle)"]
-    H --> I["8. Créer cvat.service\n(systemd user)"]
-    I --> J["9. podman-compose pull\n(5-10 min)"]
-    J --> K["10. systemctl start cvat"]
-    K --> L["11. Attendre port 8080"]
-    L --> M["12. Créer superuser admin"]
-    M --> N["13. Firewall port 8080"]
-    N --> O["✅ CVAT sur http://IP:8080"]
+graph LR
+    NodeExp["Node Exporter :9100\nCPU, RAM, disque, réseau"] --> Prometheus
+    PodmanExp["Podman Exporter :9101\nConteneurs CPU/RAM/état"] --> Prometheus
+    Blackbox["Blackbox Exporter :9115\nHTTP + TCP probes"] --> Prometheus
+    Fail2banExp["Fail2ban Exporter :9191\nIPs bannies"] --> Prometheus
+    Prometheus["Prometheus :9090\nBase de données métriques"] --> Grafana["Grafana :3001\nDashboard visualisation"]
 ```
+
+**Services supervisés et alertes :**
+
+| Service | Alerte si... |
+|---------|-------------|
+| Disque | < 15% libre |
+| RAM | > 90% utilisée |
+| CPU | > 85% pendant 10 min |
+| CVAT API | Ne répond pas (HTTP) |
+| cvat_server/ui/db/traefik | Conteneur arrêté |
+| GitHub Runner | Service offline |
+| fail2ban | > 10 IPs bannies |
+| SSH | Port 22 inaccessible |
+
+**Accès Grafana :**
+- URL : `http://<IP>:3001`
+- Login : `admin` / `rugby2026`
+- Dashboard importé : `grafana-dashboards/podman-containers.json`
+
+**Notes importantes sur les permissions :**
+- `prometheus-data/` doit appartenir à UID 65534 (nobody) → `podman unshare chown -R 65534:65534 ~/monitoring/prometheus-data`
+- `grafana-data/` doit appartenir à UID 472 (grafana) → `podman unshare chown -R 472:472 ~/monitoring/grafana-data`
+- Le socket Podman nécessite `chmod 666` avant podman-exporter (géré par `ExecStartPre`)
+- Cockpit (port 9090) entre en conflit avec Prometheus → `sudo systemctl disable --now cockpit.socket`
+
+---
+
+### 6.9 Rôle `verify` — Vérification finale
+
+Vérifie : python3.12, git, podman, images pipeline/dashboard, imports Python (torch, cv2, ultralytics).
+
+---
+
+### 6.10 Rôle `cvat` — Outil d'annotation vidéo
+
+Déploie CVAT v2.18.0 (~15 services). Points critiques :
+- `loginctl enable-linger` en premier (conteneurs survivent à la fermeture SSH)
+- `CVAT_HOST` = IP réelle de la machine (pas `0.0.0.0`)
+- Volume `cvat_share` monté sur `~/rugby-videos` → accessible dans **Connected file share**
+- Path dans le conteneur : `/home/django/share`
 
 ---
 
 ## 7. Podman rootless — comment ça marche
 
-### Problème résolu : processus réseau et fermeture de session
+### loginctl enable-linger
 
-C'est le problème le plus piégeux de ce projet. Voici pourquoi et comment c'est résolu.
+Sans linger, les conteneurs s'arrêtent quand la session SSH se ferme. Avec linger, le systemd utilisateur reste actif en permanence.
 
-**Le problème :**
+> **Règle critique :** `loginctl enable-linger` doit être activé **AVANT** de démarrer des conteneurs.
 
-```mermaid
-sequenceDiagram
-    participant WF as Workflow GitHub
-    participant SSH as Session SSH
-    participant Pasta as pasta/slirp4netns
-    participant CVAT as Conteneurs CVAT
-
-    WF->>SSH: Ouvre session SSH
-    SSH->>Pasta: Démarre réseau rootless
-    Pasta->>CVAT: Réseau disponible
-    WF->>SSH: Ferme session SSH
-    SSH->>Pasta: ❌ KILL (enfant de la session)
-    Pasta->>CVAT: ❌ Réseau coupé
-    Note over CVAT: État Podman corrompu
-```
-
-**La solution — loginctl enable-linger :**
-
-```mermaid
-sequenceDiagram
-    participant Linger as loginctl linger
-    participant Systemd as systemd user
-    participant Pasta as pasta/slirp4netns
-    participant CVAT as Conteneurs CVAT
-    participant SSH as Session SSH
-
-    Linger->>Systemd: enable-linger antoine
-    Note over Systemd: Reste actif même\nsans session ouverte
-    Systemd->>Pasta: Démarre réseau
-    Pasta->>CVAT: Réseau disponible
-    SSH->>SSH: Session fermée
-    Note over Systemd: Continue de tourner ✅
-    Note over Pasta: Toujours actif ✅
-    Note over CVAT: Toujours accessible ✅
-```
-
-> **Règle critique :** `loginctl enable-linger` doit être activé **AVANT** de démarrer des conteneurs. C'est pourquoi c'est la première tâche du rôle cvat.
-
-### Podman socket — API compatible Docker
-
-Certains outils (comme Traefik) parlent l'API Docker. Podman fournit une API compatible via un socket Unix :
+### Podman socket
 
 ```
 /run/user/1000/podman/podman.sock  →  API Docker-compatible
 ```
 
-```mermaid
-graph LR
-    Traefik["Traefik\n(dans conteneur)"] -->|"HTTP via socket"| Socket["/var/run/docker.sock\n(dans conteneur)"]
-    Socket -->|"bind mount"| PodmanSock["/run/user/1000/\npodman/podman.sock\n(sur hôte)"]
-    PodmanSock --> PodmanAPI["Podman API\n(liste les conteneurs\net leurs labels)"]
+Utilisé par Traefik (CVAT) et le Podman Exporter (monitoring).
+
+### subuid/subgid — mapping d'UIDs
+
 ```
+antoine: 100000-165535
+```
+
+Permet à un conteneur de simuler root (UID 0) sans l'être vraiment sur l'hôte.
 
 ---
 
 ## 8. CVAT — déploiement détaillé
 
-### Architecture de CVAT
+### Architecture
 
-CVAT est composé de ~15 services qui communiquent entre eux :
+CVAT = ~15 services : Traefik (reverse proxy), cvat_ui (React), cvat_server (Django API), cvat_db (PostgreSQL), Redis ×2, workers ×4, OPA, Clickhouse, Vector.
 
-```mermaid
-graph TB
-    Browser["🌐 Navigateur :8080"] --> Traefik
+### Connected file share
 
-    subgraph CVAT Stack
-        Traefik["traefik\n(reverse proxy)"]
-        UI["cvat_ui\n(React frontend)"]
-        Server["cvat_server\n(Django API)"]
-        DB["cvat_db\n(PostgreSQL)"]
-        Redis1["cvat_redis_inmem\n(cache)"]
-        Redis2["cvat_redis_ondisk\n(queue)"]
-        Workers["cvat_worker_*\n(5 workers)"]
-        OPA["cvat_opa\n(permissions)"]
-        Clickhouse["cvat_clickhouse\n(analytics)"]
-    end
+Pour importer des vidéos directement depuis CVAT sans upload manuel :
 
-    Traefik -->|"/ → port 80"| UI
-    Traefik -->|"/api → port 8080"| Server
-    Server --> DB
-    Server --> Redis1
-    Server --> Redis2
-    Server --> Workers
-    Server --> OPA
-    Workers --> Clickhouse
-```
+1. Le volume `cvat_share` est monté sur `~/rugby-videos` (hôte) → `/home/django/share` (conteneur)
+2. Dans CVAT : **Create task → Select files → Connected file share**
+3. Les vidéos déposées dans `~/rugby-videos/` apparaissent automatiquement
 
-### Rôle de Traefik
+> **Vérification :** `podman exec cvat_server ls /home/django/share`
 
-Traefik est le **point d'entrée unique**. Il lit les labels Docker sur chaque conteneur pour savoir comment router :
+### Traefik et CVAT_HOST
 
-```yaml
-# Label sur cvat_server :
-traefik.http.routers.cvat.rule: Host(`192.168.1.26`) && PathPrefix(`/api/`)
-
-# Label sur cvat_ui :
-traefik.http.routers.cvat-ui.rule: Host(`192.168.1.26`)
-```
-
-> **Pourquoi `CVAT_HOST=192.168.1.26` et pas `0.0.0.0` ?**  
-> `0.0.0.0` signifie "toutes les interfaces" pour un serveur, mais dans une règle Traefik `Host()`, c'est une correspondance exacte. Si tu mets `0.0.0.0`, Traefik attend un Header HTTP `Host: 0.0.0.0` qui n'arrivera jamais → 404 sur tout.
-
-### SELinux et le socket Podman
-
-```mermaid
-flowchart TD
-    A["Traefik tente de lire\n/var/run/docker.sock"] --> B{SELinux\ncheck}
-    B -->|"container_t → user_tmp_t\nDENIED"| C["❌ permission denied"]
-    B -->|"Module podman-traefik-socket\nchargé"| D["✅ Accès autorisé"]
-
-    E["audit2allow génère\nle module SELinux"] --> F["semodule -i\npodman-traefik-socket.pp"]
-    F --> D
-```
-
-Le module SELinux `podman-traefik-socket` a été généré depuis les refus réels avec `audit2allow` et installé manuellement. Il autorise spécifiquement `container_t` (le contexte des conteneurs) à accéder à `user_tmp_t` (le contexte du socket Podman en tmpfs).
+`CVAT_HOST` doit être l'IP réelle de la machine. `0.0.0.0` ne fonctionne pas car Traefik fait une correspondance exacte dans `Host()`.
 
 ---
 
-## 9. SELinux — pourquoi et comment
+## 9. Sécurité
 
-### Qu'est-ce que SELinux ?
+### Mesures en place
 
-SELinux est un système de contrôle d'accès obligatoire (**MAC**) intégré au noyau Linux. Même root ne peut pas faire n'importe quoi : chaque processus et chaque fichier a un **contexte de sécurité**, et les règles définissent qui peut accéder à quoi.
+| Couche | Outil | Configuration |
+|--------|-------|--------------|
+| Brute-force SSH | fail2ban | Ban 1h après 5 échecs |
+| Accès SSH | sshd_config | Clé uniquement, root interdit |
+| Mises à jour | security-update.timer | Chaque dimanche 3h |
+| Réseau | firewalld | Ports explicitement autorisés |
 
-```mermaid
-graph LR
-    Process["Processus\nscontext=container_t"] -->|"{ write } sock_file"| File["Fichier\ntcontext=user_tmp_t"]
-    File --> Check{SELinux\nPolicy}
-    Check -->|"Règle existe"| Allow["✅ Autorisé"]
-    Check -->|"Pas de règle"| Deny["❌ Refusé\n(AVC logged)"]
+### Premier accès après provisioning
+
+Le provisioning désactive l'auth SSH par mot de passe. Pour se reconnecter :
+
+1. Générer une clé sur Windows : `ssh-keygen -t ed25519 -f ~/.ssh/id_ed25519`
+2. **GitHub → Actions → Ajouter clé SSH Windows → Run workflow**
+3. Coller le contenu de `~/.ssh/id_ed25519.pub`
+4. Se connecter : `ssh antoine@<IP>`
+
+### Commandes utiles
+
+```bash
+# IPs bannies par fail2ban
+sudo fail2ban-client status sshd
+
+# Logs fail2ban
+sudo journalctl -u fail2ban --since "1h ago"
+
+# Dernières mises à jour de sécurité appliquées
+sudo journalctl -t security-update
 ```
 
-### Problèmes rencontrés et solutions
+---
 
-| Problème | Contexte source | Contexte cible | Solution |
-|---------|----------------|---------------|---------|
-| Traefik ne peut pas lire le socket | `container_t` | `user_tmp_t` | Module `podman-traefik-socket` via audit2allow |
-| Runner ne peut pas s'exécuter depuis ~/home | `unconfined_t` | `user_home_t` | `restorecon` avec type `bin_t` |
-| Traefik ne peut pas lire grafana_conf.yml | `container_t` | `user_home_t` | `chcon -t container_file_t` |
+## 10. Monitoring — Prometheus & Grafana
 
-### Commandes utiles SELinux
+### Stack complète
+
+```
+Node Exporter    → métriques système (CPU, RAM, disque, réseau, systemd)
+Podman Exporter  → métriques conteneurs (état, RAM, CPU, réseau)
+Blackbox Exporter→ probes HTTP (CVAT, Grafana) et TCP (SSH)
+Fail2ban Exporter→ nombre d'IPs bannies par jail
+Prometheus       → collecte et stocke (90 jours, ~150MB RAM idle)
+Grafana          → visualisation et alertes
+```
+
+### Configuration Prometheus
+
+- Scrape interval : 30s
+- Rétention : 90 jours
+- TSDB max block : 72h (optimisé RAM)
+- Config : `~/monitoring/config/prometheus.yml`
+- Règles alertes : `~/monitoring/config/rules/prometheus.rules.yml`
+
+### Importer le dashboard
+
+Depuis la machine :
+```bash
+curl -s -X POST http://admin:rugby2026@localhost:3001/api/dashboards/import \
+  -H "Content-Type: application/json" \
+  -d @/tmp/dashboard.json
+```
+
+Le fichier `grafana-dashboards/podman-containers.json` du repo contient le dashboard complet avec 3 sections :
+- **Services Critiques** : SSH, CVAT API, Grafana, Runner, fail2ban, conteneurs CVAT
+- **Système Hôte** : CPU, RAM, disque, réseau, I/O
+- **Conteneurs Podman** : état, RAM, CPU, réseau par conteneur
+
+### Résolution des problèmes de permissions
+
+```bash
+# Prometheus ne démarre pas (permission denied sur prometheus-data)
+podman unshare chown -R 65534:65534 ~/monitoring/prometheus-data
+
+# Grafana ne démarre pas (not writable)
+podman unshare chown -R 472:472 ~/monitoring/grafana-data
+
+# Prometheus port 9090 occupé par Cockpit
+sudo systemctl disable --now cockpit.socket
+
+# Podman exporter (permission denied sur socket)
+chmod 666 /run/user/$(id -u)/podman/podman.sock
+# (automatique via ExecStartPre dans le service)
+```
+
+### Alertes configurées
+
+| Alerte | Condition | Sévérité |
+|--------|-----------|----------|
+| DiskPresquePlein | < 15% libre | critical |
+| DiskCritique | < 5% libre | critical |
+| RAMElevee | > 90% | warning |
+| CPUEleve | > 85% pendant 10 min | warning |
+| CVATAPIDown | probe HTTP échoue | critical |
+| RunnerDown | service systemd inactif | critical |
+| Fail2BanDown | service arrêté | critical |
+| Fail2BanBansEleves | > 10 IPs bannies | warning |
+| SSHDown | probe TCP échoue | critical |
+
+---
+
+## 11. SELinux — pourquoi et comment
+
+SELinux est un contrôle d'accès obligatoire intégré au noyau. Problèmes rencontrés :
+
+| Problème | Solution |
+|---------|---------|
+| Traefik ne lit pas le socket Podman | Module `podman-traefik-socket` via audit2allow |
+| Runner ne s'exécute pas depuis ~/home | `restorecon` avec type `bin_t` |
+| Node Exporter — relabel `/` interdit | Supprimer `:z` sur le volume racine |
+| Podman Exporter — socket permission denied | `chmod 666` sur le socket + `ExecStartPre` |
 
 ```bash
 # Voir les refus récents
 sudo ausearch -m avc -ts recent
 
-# Générer un module de politique depuis les refus
+# Générer un module depuis les refus
 sudo ausearch -m avc -ts recent | sudo audit2allow -M mon-module
 sudo semodule -i mon-module.pp
-
-# Voir les modules chargés
-sudo semodule -l
-
-# Changer le contexte d'un fichier
-chcon -t container_file_t /chemin/fichier
-
-# SELinux en permissif (test uniquement — pas en production)
-sudo setenforce 0
-# Remettre en enforcing
-sudo setenforce 1
 ```
 
 ---
 
-## 10. Dépannage
+## 12. Dépannage
 
 ### Podman en état corrompu
 
-**Symptôme :**
-```
-ERRO[0000] invalid internal status, try resetting the pause process
-```
-
-**Cause :** La session SSH s'est fermée avant `loginctl enable-linger`, tuant les processus réseau.
-
-**Solution :**
 ```bash
-# 1. Tuer tous les processus Podman
 pkill -9 -f podman 2>/dev/null; sleep 2
-
-# 2. Supprimer l'état runtime
-rm -rf /run/user/$(id -u)/containers/ /run/user/$(id -u)/libpod/ /run/user/$(id -u)/podman/
-
-# 3. Supprimer la base de données (lock files coincés)
-rm -rf ~/.local/share/containers/storage/libpod/
-
-# 4. Supprimer l'overlay via unshare (contourne le user namespace)
-podman unshare rm -rf ~/.local/share/containers/storage/overlay/ 2>/dev/null; true
-
-# 5. Reset final
-podman system reset --force 2>/dev/null; sleep 2
-
-# 6. Vérification
-podman run --rm docker.io/library/alpine echo "podman ok"
+rm -rf /run/user/$(id -u)/containers/ /run/user/$(id -u)/libpod/
+podman system reset --force
 ```
 
----
+### CVAT inaccessible
 
-### CVAT inaccessible après reboot
-
-**Symptôme :** http://192.168.1.26:8080 ne répond plus après redémarrage de la machine.
-
-**Vérifications :**
 ```bash
-# État du service CVAT
-systemctl --user status cvat
-
-# Si arrêté :
-systemctl --user start cvat
-
-# Vérifier le linger
-loginctl show-user antoine | grep Linger
-# Doit afficher : Linger=yes
+systemctl --user restart cvat
+# Si 404 sur l'interface :
+podman restart traefik
 ```
 
----
+### Services monitoring KO
 
-### Traefik retourne 404
-
-**Causes possibles et solutions :**
-
-```mermaid
-flowchart TD
-    A["404 sur :8080"] --> B{Traefik\nconnecté au socket ?}
-    B -->|Non| C["chmod 666 /run/user/1000/podman/podman.sock\npodman restart traefik"]
-    B -->|Oui| D{Labels\ncorrects ?}
-    D -->|Non| E["Vérifier CVAT_HOST dans ~/cvat/.env\n= IP réelle de la machine"]
-    D -->|Oui| F["Recréer conteneurs\npodman-compose up -d --force-recreate cvat_server cvat_ui"]
-```
-
----
-
-### Connexion CVAT impossible
-
-**Si le mot de passe est inconnu :**
 ```bash
-# Réinitialiser le mot de passe admin
+# Vérifier l'état
+systemctl --user status node-exporter prometheus grafana podman-exporter --no-pager
+
+# Redémarrer tout le monitoring
+systemctl --user restart node-exporter prometheus grafana podman-exporter \
+  blackbox-exporter fail2ban-exporter
+```
+
+### Runner hors ligne
+
+Relancer le workflow **Provision Machine** avec tag `runner`.
+
+### Mot de passe CVAT oublié
+
+```bash
 cd ~/cvat && podman-compose exec -T cvat_server python manage.py shell -c "
 from django.contrib.auth import get_user_model
 User = get_user_model()
@@ -737,40 +617,31 @@ print('OK')
 "
 ```
 
----
+### Tableau récapitulatif
 
-### Le runner ne répond plus
-
-**Vérification :**
-```bash
-# Sur la machine
-sudo systemctl status "actions.runner.*"
-
-# Redémarrer si nécessaire
-sudo systemctl restart "actions.runner.*"
-```
-
-**Si réinstallation nécessaire :** utiliser le workflow **Reinstall Runner** depuis GitHub Actions.
+| Symptôme | Solution |
+|----------|---------|
+| SSH refusé (permission denied publickey) | Workflow **Ajouter clé SSH Windows** |
+| CVAT inaccessible | `systemctl --user restart cvat` |
+| Connected file share vide | `podman exec cvat_server ls /home/django/share` |
+| Prometheus port 9090 occupé | `sudo systemctl disable --now cockpit.socket` |
+| Grafana No data | Vérifier datasource + `podman unshare chown` data dirs |
+| Runner hors ligne | Provision avec tag `runner` |
+| Podman corrompu | `loginctl enable-linger $USER && systemctl --user start podman.socket` |
 
 ---
 
-## Récapitulatif — Du code au CVAT fonctionnel
+## Récapitulatif — Du code au système opérationnel
 
 ```mermaid
 flowchart LR
-    A["📝 Code\nAnsible"] -->|"push GitHub"| B["🔍 Lint\nvalidation"]
-    B -->|"OK"| C["🖱️ Run workflow\nProvision Machine"]
-    C -->|"runner reçoit"| D["📋 Ansible\nplaybook"]
-
-    D --> E["📦 system\npackages OS"]
-    E --> F["🔑 ssh_keys\nclés Git"]
-    F --> G["🐋 podman\ncontainers"]
-    G --> H["🏗️ images\nYOLOv8 build"]
-    H --> I["⚙️ runner\nGitHub listener"]
-    I --> J["✅ verify\ntests imports"]
-    J --> K["🎬 cvat\nannotation tool"]
-
-    K --> L["🌐 http://192.168.1.26:8080\nCVAT opérationnel"]
+    A["Push GitHub"] --> B["Lint validation"]
+    B --> C["Run Provision Machine"]
+    C --> D["system + podman\n+ images + runner"]
+    D --> E["security\nfail2ban + SSH"]
+    E --> F["monitoring\nPrometheus + Grafana"]
+    F --> G["verify + cvat"]
+    G --> H["CVAT :8080\nGrafana :3001\nSupervisés + Sécurisés"]
 ```
 
-**Temps total d'un provisioning from scratch :** ~20-30 minutes (dont ~10 min de téléchargement des images CVAT)
+**Temps total from scratch :** ~20-30 min

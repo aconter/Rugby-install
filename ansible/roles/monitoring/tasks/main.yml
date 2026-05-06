@@ -50,6 +50,7 @@
 
       [Service]
       Type=simple
+      ExecStartPre=/bin/chmod 666 /run/user/{{ ansible_user_uid }}/podman/podman.sock
       ExecStart=podman run --rm --name podman-exporter \
         --net=host \
         -v /run/user/{{ ansible_user_uid }}/podman/podman.sock:/run/podman/podman.sock:ro,z \
@@ -80,9 +81,12 @@
       ExecStart=podman run --rm --name node-exporter \
         --net=host \
         --pid=host \
-        -v /:/host:ro,rslave,z \
+        -v /:/host:ro,rslave \
+        -v /run/systemd:/run/systemd:ro,z \
+        -v /run/dbus/system_bus_socket:/run/dbus/system_bus_socket:ro,z \
         docker.io/prom/node-exporter:latest \
         --path.rootfs=/host \
+        --collector.systemd \
         --web.listen-address=:{{ monitoring_node_exporter_port }}
       ExecStop=podman stop node-exporter || true
       Restart=on-failure
