@@ -2,6 +2,11 @@
 # site.yml — Playbook principal Rugby AI
 # Fonctionne en local depuis le self-hosted runner (GitHub Actions)
 # target_hosts : "local" (défaut)
+#
+# Rôles optionnels pilotés par variables (passées en --extra-vars) :
+#   install_cvat=true/false
+#   install_minio=true/false
+#   install_mlflow=true/false
 
 - name: Rugby AI — Provisioning complet
   hosts: "{{ target_hosts | default('local') }}"
@@ -37,12 +42,12 @@
 
     - role: cvat        # outil d'annotation CVAT (optionnel)
       tags: cvat
-      when: "'cvat' in ansible_run_tags"
+      when: install_cvat | default(false) | bool
 
     - role: minio       # stockage objet S3 : vidéos, résultats, modèles (optionnel)
       tags: minio
-      when: "'minio' in ansible_run_tags"
+      when: install_minio | default(false) | bool
 
     - role: mlflow      # tracking expériences IA : métriques, modèles (optionnel)
       tags: mlflow
-      when: "'mlflow' in ansible_run_tags"
+      when: install_mlflow | default(false) | bool

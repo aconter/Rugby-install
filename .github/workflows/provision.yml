@@ -3,12 +3,6 @@ name: Provision Machine
 on:
   workflow_dispatch:
     inputs:
-      tags:
-        description: 'Rôles à jouer (vide = tous sauf cvat)'
-        required: false
-        default: ''
-        type: string
-        # Exemples : "system,podman" ou "images" ou vide pour tout
       install_cvat:
         description: 'Installer CVAT (outil annotation vidéo)'
         required: false
@@ -79,18 +73,7 @@ jobs:
           ANSIBLE_STDOUT_CALLBACK: ansible.builtin.default
           ANSIBLE_CALLBACK_RESULT_FORMAT: yaml
         run: |
-          # Tags : si vide on joue tout sauf cvat ; si install_cvat coché on ajoute cvat
-          if [ -n "${{ inputs.tags }}" ]; then
-            TAGS_ARG="--tags ${{ inputs.tags }}"
-          else
-            BASE_TAGS="system,ssh_keys,podman,repos,images,security,runner,monitoring,verify"
-            [ "${{ inputs.install_cvat }}"   = "true" ] && BASE_TAGS="${BASE_TAGS},cvat"
-            [ "${{ inputs.install_minio }}"  = "true" ] && BASE_TAGS="${BASE_TAGS},minio"
-            [ "${{ inputs.install_mlflow }}" = "true" ] && BASE_TAGS="${BASE_TAGS},mlflow"
-            TAGS_ARG="--tags ${BASE_TAGS}"
-          fi
-
-          # Extra-vars CVAT si demandé
+          # Services optionnels : passés en extra-vars, les rôles site.yml s'activent selon les conditions
           CVAT_VARS=""
           if [ "${{ inputs.install_cvat }}" = "true" ] && [ -n "${{ inputs.cvat_password }}" ]; then
             CVAT_VARS="--extra-vars cvat_superuser_password=${{ inputs.cvat_password }}"
@@ -101,8 +84,10 @@ jobs:
             --extra-vars "target_hosts=local" \
             --extra-vars "script_dir=${{ github.workspace }}" \
             --extra-vars "@/tmp/ansible_ssh_vars.json" \
+            --extra-vars "install_cvat=${{ inputs.install_cvat }}" \
+            --extra-vars "install_minio=${{ inputs.install_minio }}" \
+            --extra-vars "install_mlflow=${{ inputs.install_mlflow }}" \
             $CVAT_VARS \
-            $TAGS_ARG \
             -v
 
       - name: Nettoyer les fichiers temporaires
