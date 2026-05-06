@@ -46,6 +46,11 @@ on:
         required: false
         type: boolean
         default: false
+      upload_minio:
+        description: 'Uploader vidéo + résultats vers MinIO après analyse'
+        required: false
+        type: boolean
+        default: false
 
 concurrency:
   group: analyze
@@ -134,6 +139,35 @@ jobs:
             --model "/models/${{ inputs.model }}" \
             --classes ${{ inputs.classes }} \
             $EXTRA_ARGS
+
+      - name: Uploader vers MinIO
+        if: inputs.upload_minio == 'true'
+        run: |
+          STEM="${{ inputs.video }}"
+          STEM="${STEM%.*}"
+
+          # awscli compatible MinIO via AWS_ENDPOINT_URL
+          pip3.12 install --quiet --user "awscli>=1.29" 2>/dev/null || true
+          export PATH="$HOME/.local/bin:$PATH"
+          export AWS_ACCESS_KEY_ID=minioadmin
+          export AWS_SECRET_ACCESS_KEY=minioadmin123
+          export AWS_ENDPOINT_URL=http://localhost:9000
+          export AWS_DEFAULT_REGION=us-east-1
+
+          echo "📦 Upload vidéo → videos-brutes/..."
+          aws s3 cp "$HOME/rugby-videos/${{ inputs.video }}" \
+            s3://videos-brutes/ --no-progress 2>&1 || echo "⚠️  Upload vidéo échoué (MinIO inactif ?)"
+
+          echo "📦 Upload résultats JSON → tracking-results/..."
+          for f in "$HOME/rugby-ai/data/outputs/${STEM}"*.json; do
+            if [ -f "$f" ]; then
+              aws s3 cp "$f" s3://tracking-results/ --no-progress 2>&1 && \
+                echo "  ✅ $(basename $f)"
+            fi
+          done
+
+          echo ""
+          echo "🌐 Console MinIO : http://$(hostname -I | awk '{print $1}'):9001"
 
       - name: Lister les fichiers produits
         if: always()

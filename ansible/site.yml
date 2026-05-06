@@ -38,3 +38,11 @@
     - role: cvat        # outil d'annotation CVAT (optionnel)
       tags: cvat
       when: "'cvat' in ansible_run_tags"
+
+    - role: minio       # stockage objet S3 : vidéos, résultats, modèles (optionnel)
+      tags: minio
+      when: "'minio' in ansible_run_tags"
+
+    - role: mlflow      # tracking expériences IA : métriques, modèles (optionnel)
+      tags: mlflow
+      when: "'mlflow' in ansible_run_tags"

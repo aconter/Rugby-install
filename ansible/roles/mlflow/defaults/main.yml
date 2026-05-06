@@ -1,0 +1,9 @@
+---
+mlflow_data_dir: "{{ ansible_env.HOME }}/mlflow-data"
+mlflow_port: 5000
+mlflow_artifact_bucket: "models"   # Bucket MinIO pour les artefacts
+
+# Coordonnées MinIO (reprises depuis le rôle minio si déployé ensemble)
+mlflow_minio_endpoint: "http://localhost:9000"
+mlflow_minio_user: "minioadmin"
+mlflow_minio_password: "minioadmin123"

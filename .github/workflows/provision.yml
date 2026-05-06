@@ -19,6 +19,16 @@ on:
         required: false
         default: ''
         type: string
+      install_minio:
+        description: 'Installer MinIO (stockage S3 vidéos, résultats, modèles)'
+        required: false
+        default: false
+        type: boolean
+      install_mlflow:
+        description: 'Installer MLflow (tracking expériences IA)'
+        required: false
+        default: false
+        type: boolean
 
 # Un seul provisioning à la fois
 concurrency:
@@ -72,10 +82,12 @@ jobs:
           # Tags : si vide on joue tout sauf cvat ; si install_cvat coché on ajoute cvat
           if [ -n "${{ inputs.tags }}" ]; then
             TAGS_ARG="--tags ${{ inputs.tags }}"
-          elif [ "${{ inputs.install_cvat }}" = "true" ]; then
-            TAGS_ARG="--tags system,ssh_keys,podman,repos,images,security,runner,monitoring,verify,cvat"
           else
-            TAGS_ARG="--tags system,ssh_keys,podman,repos,images,security,runner,monitoring,verify"
+            BASE_TAGS="system,ssh_keys,podman,repos,images,security,runner,monitoring,verify"
+            [ "${{ inputs.install_cvat }}"   = "true" ] && BASE_TAGS="${BASE_TAGS},cvat"
+            [ "${{ inputs.install_minio }}"  = "true" ] && BASE_TAGS="${BASE_TAGS},minio"
+            [ "${{ inputs.install_mlflow }}" = "true" ] && BASE_TAGS="${BASE_TAGS},mlflow"
+            TAGS_ARG="--tags ${BASE_TAGS}"
           fi
 
           # Extra-vars CVAT si demandé

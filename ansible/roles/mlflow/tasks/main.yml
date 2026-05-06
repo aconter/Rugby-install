@@ -1,0 +1,77 @@
+---
+# ── Répertoire de données ──────────────────────────────────────────────────────
+- name: Créer le répertoire de données MLflow
+  ansible.builtin.file:
+    path: "{{ mlflow_data_dir }}"
+    state: directory
+    mode: "0755"
+
+# ── Service systemd ────────────────────────────────────────────────────────────
+- name: Créer le répertoire systemd utilisateur
+  ansible.builtin.file:
+    path: "{{ ansible_env.HOME }}/.config/systemd/user"
+    state: directory
+    mode: "0755"
+
+- name: Créer le service MLflow
+  ansible.builtin.copy:
+    dest: "{{ ansible_env.HOME }}/.config/systemd/user/mlflow.service"
+    mode: "0644"
+    content: |
+      [Unit]
+      Description=MLflow Tracking Server
+      After=minio.service
+
+      [Service]
+      Type=simple
+      ExecStart=podman run --rm --name mlflow \
+        --net=host \
+        -v {{ mlflow_data_dir }}:/mlflow:z \
+        -e MLFLOW_S3_ENDPOINT_URL={{ mlflow_minio_endpoint }} \
+        -e AWS_ACCESS_KEY_ID={{ mlflow_minio_user }} \
+        -e AWS_SECRET_ACCESS_KEY={{ mlflow_minio_password }} \
+        ghcr.io/mlflow/mlflow:latest \
+        mlflow server \
+        --backend-store-uri sqlite:////mlflow/mlflow.db \
+        --default-artifact-root s3://{{ mlflow_artifact_bucket }}/ \
+        --host 0.0.0.0 \
+        --port {{ mlflow_port }}
+      ExecStop=podman stop mlflow || true
+      Restart=on-failure
+      RestartSec=30
+
+      [Install]
+      WantedBy=default.target
+
+- name: Recharger systemd utilisateur
+  ansible.builtin.systemd:
+    daemon_reload: true
+    scope: user
+
+- name: Activer et démarrer MLflow
+  ansible.builtin.systemd:
+    name: mlflow.service
+    enabled: true
+    state: started
+    scope: user
+  failed_when: false
+
+# ── Firewall ───────────────────────────────────────────────────────────────────
+- name: Autoriser le port MLflow dans firewalld
+  ansible.builtin.shell: |
+    firewall-cmd --permanent --add-port={{ mlflow_port }}/tcp 2>/dev/null || true
+    firewall-cmd --reload 2>/dev/null || true
+  become: true
+  changed_when: false
+
+# ── Résumé ─────────────────────────────────────────────────────────────────────
+- name: Résumé MLflow
+  ansible.builtin.debug:
+    msg:
+      - "════════════════════════════════════════════════"
+      - "  MLflow Tracking Server déployé"
+      - "════════════════════════════════════════════════"
+      - "  UI         : http://{{ ansible_default_ipv4.address }}:{{ mlflow_port }}"
+      - "  Artefacts  : MinIO bucket '{{ mlflow_artifact_bucket }}'"
+      - "  Backend DB : {{ mlflow_data_dir }}/mlflow.db (SQLite)"
+      - "════════════════════════════════════════════════"

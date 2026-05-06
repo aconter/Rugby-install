@@ -17,8 +17,10 @@
 8. [CVAT — déploiement détaillé](#8-cvat--déploiement-détaillé)
 9. [Sécurité](#9-sécurité)
 10. [Monitoring — Prometheus & Grafana](#10-monitoring--prometheus--grafana)
-11. [SELinux — pourquoi et comment](#11-selinux--pourquoi-et-comment)
-12. [Dépannage](#12-dépannage)
+11. [MinIO — Stockage objet S3](#11-minio--stockage-objet-s3)
+12. [MLflow — Tracking des expériences IA](#12-mlflow--tracking-des-expériences-ia)
+13. [SELinux — pourquoi et comment](#13-selinux--pourquoi-et-comment)
+14. [Dépannage](#14-dépannage)
 
 ---
 
@@ -50,6 +52,8 @@ graph TB
         subgraph Podman["🐋 Podman rootless"]
             CVAT["CVAT :8080\n(annotation vidéo)"]
             Pipeline["rugby-ai/pipeline\n(YOLOv8)"]
+            MinIO["MinIO :9000/:9001\n(stockage S3)"]
+            MLflow["MLflow :5000\n(tracking IA)"]
 
             subgraph Monitoring["📊 Monitoring"]
                 Prometheus["Prometheus :9090"]
@@ -72,6 +76,10 @@ graph TB
     Runner -->|"Exécute"| Ansible
     Browser -->|"Accède"| CVAT
     Browser -->|"Supervise"| Grafana
+    Browser -->|"Stockage"| MinIO
+    Browser -->|"Expériences"| MLflow
+    Pipeline -->|"Upload résultats"| MinIO
+    Pipeline -->|"Log métriques"| MLflow
 ```
 
 ---
@@ -101,6 +109,9 @@ graph TB
 | 22 | SSH | Réseau local |
 | 8080 | CVAT | Réseau local |
 | 3001 | Grafana | Réseau local |
+| 5000 | MLflow UI | Réseau local |
+| 9000 | MinIO API S3 | Réseau local |
+| 9001 | MinIO Console web | Réseau local |
 | 9090 | Prometheus | Local seulement |
 | 9100 | Node Exporter | Local seulement |
 | 9101 | Podman Exporter | Local seulement |
@@ -139,7 +150,9 @@ rugby-ai-bootstrap/
 │       ├── security/            ← fail2ban, SSH, mises à jour auto
 │       ├── monitoring/          ← Prometheus, Grafana, exporters
 │       ├── verify/              ← Tests de vérification
-│       └── cvat/                ← Outil d'annotation vidéo
+│       ├── cvat/                ← Outil d'annotation vidéo (optionnel)
+│       ├── minio/               ← Stockage objet S3 (optionnel)
+│       └── mlflow/              ← Tracking expériences IA (optionnel)
 │
 ├── containers/
 │   ├── Containerfile.pipeline   ← Image YOLOv8 + PyTorch + ffmpeg
@@ -161,9 +174,11 @@ rugby-ai-bootstrap/
 
 | Paramètre | Description |
 |-----------|-------------|
-| `tags` | Rôles à jouer (vide = tous sauf cvat) |
+| `tags` | Rôles à jouer (vide = tous sauf optionnels) |
 | `install_cvat` | Installer CVAT ? |
 | `cvat_password` | Mot de passe admin CVAT |
+| `install_minio` | Installer MinIO (stockage S3) ? |
+| `install_mlflow` | Installer MLflow (tracking IA) ? |
 
 **Rôles exécutés dans l'ordre :**
 
@@ -190,6 +205,7 @@ system → ssh_keys → podman → repos → images → runner → security → 
 | `classes` | `0 32` | Classes à détecter (0=joueur, 32=ballon) |
 | `no_video` | coché | Ne pas générer la vidéo annotée |
 | `export_json` | coché | Exporter les détections en JSON |
+| `upload_minio` | décoché | Uploader vidéo + JSON vers MinIO après analyse |
 
 **Résultats dans `~/rugby-ai/data/outputs/` :**
 - `<video>_track_results.json` — positions joueurs par frame
@@ -563,7 +579,178 @@ chmod 666 /run/user/$(id -u)/podman/podman.sock
 
 ---
 
-## 11. SELinux — pourquoi et comment
+## 11. MinIO — Stockage objet S3
+
+### Pourquoi MinIO ?
+
+Sans MinIO, les vidéos et résultats JSON sont sur le filesystem local : fragiles, non versionnés, inaccessibles depuis GitHub Actions. MinIO expose une API 100% compatible S3 → les mêmes commandes `aws s3 cp` fonctionnent.
+
+### Déploiement
+
+MinIO est un rôle **optionnel**, activé via le workflow **Provision Machine** en cochant `install_minio`.
+
+```
+Ansible role: minio
+  → ~/minio-data/          (données persistantes)
+  → Service systemd: minio.service
+  → Ports: 9000 (API S3) | 9001 (Console web)
+```
+
+### Accès
+
+| Interface | URL |
+|-----------|-----|
+| Console web | `http://almalinux-t490.local:9001` |
+| API S3 | `http://almalinux-t490.local:9000` |
+| Login | `minioadmin` / `minioadmin123` |
+
+### Buckets créés automatiquement
+
+| Bucket | Contenu |
+|--------|---------|
+| `videos-brutes` | Vidéos MP4 des matchs |
+| `tracking-results` | JSON de détection/tracking YOLOv8 |
+| `models` | Modèles `.pt` entraînés (artefacts MLflow) |
+
+### Upload depuis le workflow analyze
+
+Cocher `upload_minio` dans le workflow **Analyser une vidéo** pour uploader automatiquement après l'analyse :
+- Vidéo source → bucket `videos-brutes`
+- Fichiers JSON → bucket `tracking-results`
+
+### Utilisation depuis du code Python
+
+```python
+import boto3
+
+s3 = boto3.client(
+    "s3",
+    endpoint_url="http://localhost:9000",
+    aws_access_key_id="minioadmin",
+    aws_secret_access_key="minioadmin123",
+)
+
+# Upload un résultat
+s3.upload_file("output.json", "tracking-results", "match1_results.json")
+
+# Lister les vidéos
+for obj in s3.list_objects(Bucket="videos-brutes")["Contents"]:
+    print(obj["Key"])
+```
+
+### Commandes utiles
+
+```bash
+# Vérifier l'état
+systemctl --user status minio
+
+# Créer un bucket manuellement
+podman run --rm --net=host --entrypoint /bin/sh quay.io/minio/mc:latest \
+  -c "mc alias set local http://localhost:9000 minioadmin minioadmin123 && \
+      mc mb local/mon-bucket"
+
+# Lister le contenu
+podman run --rm --net=host --entrypoint /bin/sh quay.io/minio/mc:latest \
+  -c "mc alias set local http://localhost:9000 minioadmin minioadmin123 && \
+      mc ls local/tracking-results"
+```
+
+> **Permissions :** MinIO tourne en UID 1000 dans le conteneur. Le rôle Ansible applique automatiquement `podman unshare chown -R 1000:1000 ~/minio-data/`.
+
+---
+
+## 12. MLflow — Tracking des expériences IA
+
+### Pourquoi MLflow ?
+
+Sans MLflow, quand tu entraînes plusieurs variantes de ton modèle YOLO (différents hyperparamètres, différents datasets), impossible de savoir quelle config a donné le meilleur mAP. MLflow enregistre tout automatiquement et permet de comparer visuellement.
+
+### Déploiement
+
+MLflow est un rôle **optionnel**, activé via le workflow **Provision Machine** en cochant `install_mlflow`.
+
+> **Prérequis :** MinIO doit être installé (`install_minio` coché) — MLflow stocke les artefacts (modèles `.pt`) dans le bucket `models` de MinIO.
+
+```
+Ansible role: mlflow
+  → ~/mlflow-data/mlflow.db   (base SQLite des runs)
+  → Artefacts → MinIO bucket "models"
+  → Service systemd: mlflow.service (démarre après minio.service)
+  → Port: 5000
+```
+
+### Accès
+
+| Interface | URL |
+|-----------|-----|
+| UI MLflow | `http://almalinux-t490.local:5000` |
+
+### Intégration dans le code d'entraînement
+
+Ajouter ces 3 lignes dans le script d'entraînement YOLO (`rugby-ai/` repo) :
+
+```python
+import mlflow
+
+mlflow.set_tracking_uri("http://localhost:5000")
+mlflow.set_experiment("yolov8-rugby")
+
+with mlflow.start_run(run_name="yolov8n-ep100-bs16"):
+    # Paramètres
+    mlflow.log_params({
+        "model": "yolov8n",
+        "epochs": 100,
+        "batch_size": 16,
+        "img_size": 640,
+    })
+
+    # ... entraînement YOLO ...
+    results = model.train(...)
+
+    # Métriques
+    mlflow.log_metrics({
+        "mAP50": results.box.map50,
+        "mAP50-95": results.box.map,
+        "precision": results.box.p.mean(),
+        "recall": results.box.r.mean(),
+    })
+
+    # Modèle enregistré dans MinIO/models/
+    mlflow.log_artifact("runs/train/weights/best.pt")
+```
+
+### Ce que MLflow enregistre
+
+| Donnée | Exemples |
+|--------|---------|
+| **Paramètres** | modèle, epochs, batch_size, img_size, augmentation |
+| **Métriques** | mAP50, mAP50-95, precision, recall, loss |
+| **Artefacts** | `best.pt`, `last.pt`, courbes d'entraînement |
+| **Durée** | temps total d'entraînement |
+
+### Comparer des runs
+
+Depuis l'UI MLflow (`http://almalinux-t490.local:5000`) :
+1. Sélectionner plusieurs runs
+2. **Compare** → graphique mAP par epoch, tableau comparatif
+3. Cliquer sur un run → télécharger le `best.pt`
+
+### Commandes utiles
+
+```bash
+# Vérifier l'état
+systemctl --user status mlflow
+
+# Voir les runs depuis le terminal
+podman exec mlflow mlflow runs list --experiment-name yolov8-rugby
+
+# Redémarrer (si MinIO redémarre)
+systemctl --user restart mlflow
+```
+
+---
+
+## 13. SELinux — pourquoi et comment
 
 SELinux est un contrôle d'accès obligatoire intégré au noyau. Problèmes rencontrés :
 
@@ -585,7 +772,7 @@ sudo semodule -i mon-module.pp
 
 ---
 
-## 12. Dépannage
+## 14. Dépannage
 
 ### Podman en état corrompu
 
@@ -642,6 +829,10 @@ print('OK')
 | Grafana No data | Vérifier datasource + `podman unshare chown` data dirs |
 | Runner hors ligne | Provision avec tag `runner` |
 | Podman corrompu | `loginctl enable-linger $USER && systemctl --user start podman.socket` |
+| MinIO permission denied sur données | `podman unshare chown -R 1000:1000 ~/minio-data/` |
+| MinIO buckets absents | Relancer provision tag `minio` ou créer via mc |
+| MLflow "connection refused" sur MinIO | Vérifier que `minio.service` est actif avant de démarrer mlflow |
+| MLflow artefacts non uploadés | Vérifier bucket `models` dans console MinIO :9001 |
 
 ---
 
@@ -654,8 +845,8 @@ flowchart LR
     C --> D["system + podman\n+ images + runner"]
     D --> E["security\nfail2ban + SSH"]
     E --> F["monitoring\nPrometheus + Grafana"]
-    F --> G["verify + cvat"]
-    G --> H["CVAT :8080\nGrafana :3001\nSupervisés + Sécurisés"]
+    F --> G["verify + cvat\n+ minio + mlflow"]
+    G --> H["CVAT :8080 | Grafana :3001\nMinIO :9001 | MLflow :5000\nSupervisés + Sécurisés"]
 ```
 
 **Temps total from scratch :** ~20-30 min

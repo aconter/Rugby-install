@@ -1,0 +1,105 @@
+---
+# ── Répertoire de données ──────────────────────────────────────────────────────
+- name: Créer le répertoire de données MinIO
+  ansible.builtin.file:
+    path: "{{ minio_data_dir }}"
+    state: directory
+    mode: "0755"
+
+# MinIO tourne en tant que UID 1000 dans le conteneur.
+# podman unshare mappe UID 1000 (conteneur) → UID host subuid+1000
+- name: Ajuster les permissions MinIO (UID 1000 dans le conteneur)
+  ansible.builtin.command: podman unshare chown -R 1000:1000 {{ minio_data_dir }}
+  changed_when: false
+  failed_when: false
+
+# ── Service systemd ────────────────────────────────────────────────────────────
+- name: Créer le répertoire systemd utilisateur
+  ansible.builtin.file:
+    path: "{{ ansible_env.HOME }}/.config/systemd/user"
+    state: directory
+    mode: "0755"
+
+- name: Créer le service MinIO
+  ansible.builtin.copy:
+    dest: "{{ ansible_env.HOME }}/.config/systemd/user/minio.service"
+    mode: "0644"
+    content: |
+      [Unit]
+      Description=MinIO Object Storage S3-compatible
+      After=default.target
+
+      [Service]
+      Type=simple
+      ExecStart=podman run --rm --name minio \
+        --net=host \
+        -v {{ minio_data_dir }}:/data:z \
+        -e MINIO_ROOT_USER={{ minio_root_user }} \
+        -e MINIO_ROOT_PASSWORD={{ minio_root_password }} \
+        quay.io/minio/minio:latest \
+        server /data \
+        --address :{{ minio_api_port }} \
+        --console-address :{{ minio_console_port }}
+      ExecStop=podman stop minio || true
+      Restart=on-failure
+      RestartSec=30
+
+      [Install]
+      WantedBy=default.target
+
+- name: Recharger systemd utilisateur
+  ansible.builtin.systemd:
+    daemon_reload: true
+    scope: user
+
+- name: Activer et démarrer MinIO
+  ansible.builtin.systemd:
+    name: minio.service
+    enabled: true
+    state: started
+    scope: user
+  failed_when: false
+
+# ── Création des buckets ───────────────────────────────────────────────────────
+- name: Attendre que MinIO soit disponible
+  ansible.builtin.wait_for:
+    host: localhost
+    port: "{{ minio_api_port }}"
+    delay: 5
+    timeout: 60
+  failed_when: false
+
+- name: Créer les buckets MinIO via mc
+  ansible.builtin.shell: |
+    podman run --rm --net=host \
+      --entrypoint /bin/sh \
+      quay.io/minio/mc:latest \
+      -c "mc --no-color alias set local http://localhost:{{ minio_api_port }} \
+              {{ minio_root_user }} {{ minio_root_password }} 2>&1 && \
+          mc --no-color mb --ignore-existing local/videos-brutes 2>&1 && \
+          mc --no-color mb --ignore-existing local/tracking-results 2>&1 && \
+          mc --no-color mb --ignore-existing local/models 2>&1"
+  changed_when: false
+  failed_when: false
+
+# ── Firewall ───────────────────────────────────────────────────────────────────
+- name: Autoriser les ports MinIO dans firewalld
+  ansible.builtin.shell: |
+    firewall-cmd --permanent --add-port={{ minio_api_port }}/tcp 2>/dev/null || true
+    firewall-cmd --permanent --add-port={{ minio_console_port }}/tcp 2>/dev/null || true
+    firewall-cmd --reload 2>/dev/null || true
+  become: true
+  changed_when: false
+
+# ── Résumé ─────────────────────────────────────────────────────────────────────
+- name: Résumé MinIO
+  ansible.builtin.debug:
+    msg:
+      - "════════════════════════════════════════════════"
+      - "  MinIO déployé"
+      - "════════════════════════════════════════════════"
+      - "  Console web : http://{{ ansible_default_ipv4.address }}:{{ minio_console_port }}"
+      - "  API S3      : http://localhost:{{ minio_api_port }}"
+      - "  Login       : {{ minio_root_user }} / {{ minio_root_password }}"
+      - "  Buckets     : videos-brutes | tracking-results | models"
+      - "════════════════════════════════════════════════"
