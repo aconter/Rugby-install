@@ -1,0 +1,135 @@
+name: Auto-déploiement
+
+# Déclenché à chaque push sur main OU selon un planning
+# Interroge l'état réel de la machine et ne redéploie que ce qui est
+# absent, cassé ou obsolète — sans aucune intervention manuelle.
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '0 4 * * *'   # tous les jours à 4h du matin
+
+concurrency:
+  group: provision
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: "Vérification et déploiement"
+    runs-on: [self-hosted, linux, almalinux]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # ── État réel de la machine ────────────────────────────────────────────
+      - name: Analyser l'état de la machine
+        id: state
+        run: |
+          TAGS=""
+          REASONS=""
+
+          log() { REASONS="$REASONS\n  $1"; echo "$1"; }
+
+          # ── Images Podman ──────────────────────────────────────────────────
+          if ! podman image exists rugby-ai/pipeline:latest 2>/dev/null; then
+            log "⚠️  Image pipeline absente"
+            TAGS="$TAGS images"
+          fi
+
+          # ── Monitoring ─────────────────────────────────────────────────────
+          MONITORING_OK=true
+          for svc in node-exporter prometheus grafana podman-exporter blackbox-exporter; do
+            if ! systemctl --user is-active "${svc}.service" &>/dev/null; then
+              log "⚠️  $svc inactif"
+              MONITORING_OK=false
+            fi
+          done
+          [ "$MONITORING_OK" = "false" ] && TAGS="$TAGS monitoring"
+
+          # ── GitHub Actions Runner ──────────────────────────────────────────
+          if ! systemctl --user list-units 'actions.runner.*.service' \
+               --state=active --no-legend 2>/dev/null | grep -q .; then
+            log "⚠️  GitHub Actions Runner inactif"
+            TAGS="$TAGS runner"
+          fi
+
+          # ── fail2ban ───────────────────────────────────────────────────────
+          if ! systemctl is-active fail2ban.service &>/dev/null; then
+            log "⚠️  fail2ban inactif"
+            TAGS="$TAGS security"
+          fi
+
+          # ── Services optionnels déjà installés → mise à jour si push ──────
+          if systemctl --user cat minio.service &>/dev/null; then
+            log "✅ MinIO installé → inclus"
+            TAGS="$TAGS minio"
+          fi
+          if systemctl --user cat mlflow.service &>/dev/null; then
+            log "✅ MLflow installé → inclus"
+            TAGS="$TAGS mlflow"
+          fi
+          if systemctl --user cat cvat.service &>/dev/null; then
+            log "✅ CVAT installé → inclus"
+            TAGS="$TAGS cvat"
+          fi
+
+          # ── Dépôts (toujours synchroniser le code) ─────────────────────────
+          TAGS="$TAGS repos"
+
+          # ── Résultat ───────────────────────────────────────────────────────
+          TAGS=$(echo "$TAGS" | tr ' ' '\n' | grep -v '^$' | sort -u | tr '\n' ',' | sed 's/,$//')
+          echo "tags=$TAGS" >> $GITHUB_OUTPUT
+          echo ""
+          echo "🎯 Rôles à déployer : ${TAGS:-aucun}"
+
+      # ── Déploiement Ansible ────────────────────────────────────────────────
+      - name: Installer Ansible
+        if: steps.state.outputs.tags != ''
+        run: |
+          command -v ansible &>/dev/null || sudo dnf install -y ansible-core
+          ansible-galaxy collection install containers.podman community.general --quiet
+
+      - name: Déployer
+        if: steps.state.outputs.tags != ''
+        env:
+          ANSIBLE_HOST_KEY_CHECKING: "False"
+          ANSIBLE_STDOUT_CALLBACK: ansible.builtin.default
+          ANSIBLE_CALLBACK_RESULT_FORMAT: yaml
+        run: |
+          ansible-playbook ansible/site.yml \
+            --inventory ansible/inventory/localhost.ini \
+            --extra-vars "target_hosts=local script_dir=${{ github.workspace }}" \
+            --tags "${{ steps.state.outputs.tags }}" \
+            -v
+
+      # ── Import dashboard Grafana si modifié ────────────────────────────────
+      - name: Importer le dashboard Grafana
+        run: |
+          # Récupérer l'uid du dashboard actuellement dans Grafana
+          CURRENT=$(curl -sf http://admin:rugby2026@localhost:3001/api/dashboards/uid/podman-rugby2 \
+            2>/dev/null | python3 -c "import sys,json; d=json.load(sys.stdin); print(d['dashboard'].get('version',0))" 2>/dev/null || echo "0")
+          LOCAL=$(python3 -c "import json; d=json.load(open('grafana-dashboards/podman-containers.json')); print(d.get('version',1))")
+
+          if [ "$LOCAL" -gt "$CURRENT" ] 2>/dev/null || [ "$CURRENT" = "0" ]; then
+            echo "📊 Import dashboard (local v${LOCAL} > Grafana v${CURRENT})..."
+            PAYLOAD=$(python3 -c "
+          import json
+          with open('grafana-dashboards/podman-containers.json') as f:
+              d = json.load(f)
+          print(json.dumps({'dashboard': d, 'overwrite': True, 'folderId': 0}))
+          ")
+            curl -sf -X POST http://admin:rugby2026@localhost:3001/api/dashboards/import \
+              -H 'Content-Type: application/json' \
+              -d "$PAYLOAD" > /dev/null && echo "✅ Dashboard importé" || \
+              echo "⚠️  Grafana non disponible"
+          else
+            echo "⏭️  Dashboard déjà à jour (v${LOCAL})"
+          fi
+
+      # ── Rien à faire ───────────────────────────────────────────────────────
+      - name: Machine en bonne santé
+        if: steps.state.outputs.tags == ''
+        run: |
+          echo "✅ Tous les services sont actifs — rien à déployer"
