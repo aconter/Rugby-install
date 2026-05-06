@@ -135,6 +135,25 @@ groups:
         annotations:
           summary: "Podman Exporter down — métriques conteneurs perdues"
 
+  # ── MinIO & MLflow ───────────────────────────────────────────────────────────
+  - name: storage_ai
+    rules:
+      - alert: MinIODown
+        expr: probe_success{job="blackbox", instance="http://localhost:9000/minio/health/live"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "MinIO inaccessible — stockage vidéos/résultats indisponible"
+
+      - alert: MLflowDown
+        expr: probe_success{job="blackbox", instance="http://localhost:5000/"} == 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "MLflow inaccessible — tracking expériences indisponible"
+
   # ── Sécurité ─────────────────────────────────────────────────────────────────
   - name: security
     rules:

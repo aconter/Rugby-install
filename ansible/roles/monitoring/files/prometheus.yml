@@ -3,6 +3,12 @@ global:
   evaluation_interval: 30s
   scrape_timeout: 10s
 
+# Envoyer les alertes à Alertmanager
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ['localhost:9093']
+
 rule_files:
   - /etc/prometheus/rules/prometheus.rules.yml
 
@@ -34,7 +40,14 @@ scrape_configs:
         labels:
           instance: rugby-ai-server
 
-  # Probes HTTP — CVAT API + Grafana
+  # Alertmanager (état du routeur d'alertes)
+  - job_name: alertmanager
+    static_configs:
+      - targets: ['localhost:9093']
+        labels:
+          instance: rugby-ai-server
+
+  # Probes HTTP — CVAT API, Grafana, ntfy
   - job_name: blackbox
     metrics_path: /probe
     params:
@@ -43,6 +56,8 @@ scrape_configs:
       - targets:
           - http://localhost:8080/api/server/health/
           - http://localhost:3001/api/health
+          - http://localhost:9000/minio/health/live
+          - http://localhost:5000/
     relabel_configs:
       - source_labels: [__address__]
         target_label: __param_target
