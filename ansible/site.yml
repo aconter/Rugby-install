@@ -12,6 +12,46 @@
   hosts: "{{ target_hosts | default('local') }}"
   gather_facts: true
 
+  pre_tasks:
+    # Si un service optionnel est déjà installé sur la machine, on le réactive
+    # automatiquement — sans avoir à recocher les cases dans le workflow.
+    - name: Détecter les services optionnels déjà présents
+      ansible.builtin.stat:
+        path: "{{ ansible_env.HOME }}/.config/systemd/user/{{ item }}.service"
+      register: _optional_services
+      loop:
+        - cvat
+        - minio
+        - mlflow
+
+    - name: Activer install_cvat si le service existe déjà
+      ansible.builtin.set_fact:
+        install_cvat: true
+      when:
+        - not (install_cvat | default(false) | bool)
+        - (_optional_services.results | selectattr('item', 'eq', 'cvat') | map(attribute='stat.exists') | first)
+
+    - name: Activer install_minio si le service existe déjà
+      ansible.builtin.set_fact:
+        install_minio: true
+      when:
+        - not (install_minio | default(false) | bool)
+        - (_optional_services.results | selectattr('item', 'eq', 'minio') | map(attribute='stat.exists') | first)
+
+    - name: Activer install_mlflow si le service existe déjà
+      ansible.builtin.set_fact:
+        install_mlflow: true
+      when:
+        - not (install_mlflow | default(false) | bool)
+        - (_optional_services.results | selectattr('item', 'eq', 'mlflow') | map(attribute='stat.exists') | first)
+
+    - name: Résumé des services à déployer
+      ansible.builtin.debug:
+        msg:
+          - "CVAT   : {{ 'oui' if (install_cvat  | default(false) | bool) else 'non' }}"
+          - "MinIO  : {{ 'oui' if (install_minio  | default(false) | bool) else 'non' }}"
+          - "MLflow : {{ 'oui' if (install_mlflow | default(false) | bool) else 'non' }}"
+
   roles:
     - role: system      # packages AlmaLinux 10, EPEL, Python 3.12, ffmpeg
       tags: system
