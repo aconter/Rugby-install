@@ -42,8 +42,26 @@
       - glib2-devel
       - lm_sensors
       - sysbench
+      - avahi
+      - nss-mdns
     state: present
   become: true
+
+- name: Activer avahi-daemon (résolution hostname.local)
+  ansible.builtin.systemd:
+    name: avahi-daemon
+    enabled: true
+    state: started
+    scope: system
+  become: true
+  failed_when: false
+
+- name: Autoriser mDNS dans firewalld
+  ansible.builtin.shell: |
+    firewall-cmd --permanent --add-service=mdns 2>/dev/null || true
+    firewall-cmd --add-service=mdns 2>/dev/null || true
+  become: true
+  changed_when: false
 
 - name: Installer ffmpeg
   ansible.builtin.dnf:
