@@ -7,8 +7,7 @@ name: Auto-déploiement
 on:
   push:
     branches: [main]
-  schedule:
-    - cron: '0 4 * * *'   # tous les jours à 4h du matin
+  workflow_dispatch:      # déclenchement manuel depuis GitHub Actions
 
 concurrency:
   group: provision
