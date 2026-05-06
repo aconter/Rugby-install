@@ -5,6 +5,20 @@
   "version": 1,
   "refresh": "30s",
   "time": { "from": "now-1h", "to": "now" },
+  "templating": {
+    "list": [
+      {
+        "name": "datasource",
+        "type": "datasource",
+        "pluginId": "prometheus",
+        "label": "Source",
+        "hide": 0,
+        "current": {},
+        "options": [],
+        "refresh": 1
+      }
+    ]
+  },
   "panels": [
     {
       "id": 40, "type": "row", "title": "Services Critiques",
@@ -48,7 +62,7 @@
       "datasource": { "type": "prometheus", "uid": "${datasource}" },
       "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "background", "graphMode": "none", "textMode": "value" },
       "fieldConfig": { "defaults": { "mappings": [{ "type": "value", "options": { "1": { "text": "UP", "color": "green" }, "0": { "text": "DOWN", "color": "red" } } }], "thresholds": { "mode": "absolute", "steps": [{ "color": "red", "value": 0 }, { "color": "green", "value": 1 }] } } },
-      "targets": [{ "expr": "node_systemd_unit_state{name=\"fail2ban.service\",state=\"active\"}", "refId": "A", "instant": true }]
+      "targets": [{ "expr": "up{job=\"fail2ban\"}", "refId": "A", "instant": true }]
     },
     {
       "id": 46, "type": "stat", "title": "cvat_server",

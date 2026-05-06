@@ -370,7 +370,7 @@ graph LR
 | SSH | Port 22 inaccessible |
 
 **Accès Grafana :**
-- URL : `http://<IP>:3001`
+- URL : `http://almalinux-t490.local:3001`
 - Login : `admin` / `rugby2026`
 - Dashboard importé : `grafana-dashboards/podman-containers.json`
 
@@ -457,6 +457,20 @@ Pour importer des vidéos directement depuis CVAT sans upload manuel :
 | Mises à jour | security-update.timer | Chaque dimanche 3h |
 | Réseau | firewalld | Ports explicitement autorisés |
 
+### Accès par nom de machine (mDNS)
+
+Après provisioning, la machine est accessible par son **hostname** sans connaître son IP :
+
+| Service | URL |
+|---------|-----|
+| SSH | `ssh antoine@almalinux-t490.local` |
+| CVAT | `http://almalinux-t490.local:8080` |
+| Grafana | `http://almalinux-t490.local:3001` |
+
+**Comment ça marche :** Avahi publie le hostname via mDNS (UDP 5353). Windows et macOS le résolvent nativement. Le hostname est celui de la machine (`hostname` dans le terminal).
+
+> Si le hostname de ta machine est différent : `hostname` dans le terminal pour le connaître.
+
 ### Premier accès après provisioning
 
 Le provisioning désactive l'auth SSH par mot de passe. Pour se reconnecter :
@@ -464,7 +478,7 @@ Le provisioning désactive l'auth SSH par mot de passe. Pour se reconnecter :
 1. Générer une clé sur Windows : `ssh-keygen -t ed25519 -f ~/.ssh/id_ed25519`
 2. **GitHub → Actions → Ajouter clé SSH Windows → Run workflow**
 3. Coller le contenu de `~/.ssh/id_ed25519.pub`
-4. Se connecter : `ssh antoine@<IP>`
+4. Se connecter : `ssh antoine@almalinux-t490.local`
 
 ### Commandes utiles
 
