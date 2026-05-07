@@ -128,6 +128,7 @@ rugby-ai-bootstrap/
 │   └── workflows/
 │       ├── provision.yml        ← Provisionner une machine complète
 │       ├── analyze.yml          ← Analyser une vidéo (YOLOv8)
+│       ├── preannotate.yml      ← Pré-annoter une vidéo pour CVAT
 │       ├── update.yml           ← Mettre à jour la machine
 │       ├── backup-cvat.yml      ← Sauvegarder les annotations CVAT
 │       ├── add-ssh-key.yml      ← Ajouter une clé SSH Windows
@@ -223,7 +224,31 @@ system → ssh_keys → podman → repos → images → runner → security → 
 
 ---
 
-### 4.3 Mettre à jour la machine (`update.yml`)
+### 4.3 Pré-annoter une vidéo (`preannotate.yml`)
+
+**Quand l'utiliser :** Avant d'annoter dans CVAT — génère automatiquement les boîtes joueurs/ballon, tu ne fais que relabeler les équipes.
+
+| Paramètre | Défaut | Description |
+|-----------|--------|-------------|
+| `video` | — | Nom du fichier dans `~/rugby-videos/` |
+| `step` | `10` | Annoter 1 frame sur N (10 = rapide, 5 = plus précis) |
+| `confidence` | `0.35` | Seuil de confiance (0.2 = plus de détections, 0.5 = moins de faux positifs) |
+| `model` | `yolov8n.pt` | Modèle YOLOv8 (n=rapide, m=précis) |
+
+**Résultat :** `~/rugby-ai/data/outputs/<video>_cvat.json`
+
+**Workflow d'annotation assistée :**
+1. Lancer **Pré-annoter une vidéo** → génère le JSON
+2. Dans CVAT : **Task → Actions → Upload annotations → COCO 1.0**
+3. Toutes les boîtes sont pré-remplies en `player_team1`
+4. Changer uniquement `player_team1` → `player_team2` pour l'équipe adverse
+5. Changer `player_team1` → `referee` pour les arbitres
+
+> 10x plus rapide que l'annotation manuelle complète.
+
+---
+
+### 4.4 Mettre à jour la machine (`update.yml`)
 
 **Quand l'utiliser :** Maintenir la machine à jour sans tout réinstaller.
 
