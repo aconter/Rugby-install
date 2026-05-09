@@ -1,0 +1,65 @@
+---
+# ── Dépôt Tailscale ────────────────────────────────────────────────────────────
+- name: Ajouter le dépôt Tailscale
+  ansible.builtin.get_url:
+    url: https://pkgs.tailscale.com/stable/rhel/9/tailscale.repo
+    dest: /etc/yum.repos.d/tailscale.repo
+    mode: "0644"
+  become: true
+
+# ── Installation ───────────────────────────────────────────────────────────────
+- name: Installer Tailscale
+  ansible.builtin.dnf:
+    name: tailscale
+    state: present
+  become: true
+
+# ── Service tailscaled ─────────────────────────────────────────────────────────
+- name: Activer et démarrer tailscaled
+  ansible.builtin.systemd:
+    name: tailscaled
+    enabled: true
+    state: started
+    scope: system
+  become: true
+
+# ── Connexion au réseau Tailscale ──────────────────────────────────────────────
+- name: Connecter la machine à Tailscale
+  ansible.builtin.shell: |
+    tailscale up \
+      --authkey="{{ tailscale_authkey }}" \
+      {{ '--ssh' if tailscale_ssh else '' }} \
+      {{ '--accept-routes' if tailscale_accept_routes else '' }} \
+      --accept-dns=true
+  become: true
+  when: tailscale_authkey | length > 0
+  register: _tailscale_up
+  changed_when: "'already authenticated' not in _tailscale_up.stderr"
+  failed_when: false
+
+- name: Vérifier que Tailscale est connecté
+  ansible.builtin.shell: tailscale status --json | python3 -c "import json,sys; s=json.load(sys.stdin); print(s.get('BackendState',''))"
+  become: true
+  register: _tailscale_status
+  changed_when: false
+  failed_when: false
+
+# ── Résumé ─────────────────────────────────────────────────────────────────────
+- name: Récupérer l'IP Tailscale
+  ansible.builtin.shell: tailscale ip -4 2>/dev/null || echo "non connecté"
+  become: true
+  register: _tailscale_ip
+  changed_when: false
+  failed_when: false
+
+- name: Résumé Tailscale
+  ansible.builtin.debug:
+    msg:
+      - "════════════════════════════════════════"
+      - "  Tailscale configuré"
+      - "════════════════════════════════════════"
+      - "  État   : {{ _tailscale_status.stdout | default('inconnu') }}"
+      - "  IP     : {{ _tailscale_ip.stdout | trim }}"
+      - "  SSH    : {{ 'activé via Tailscale' if tailscale_ssh else 'désactivé' }}"
+      - "  Accès  : ssh antoine@{{ _tailscale_ip.stdout | trim }}"
+      - "════════════════════════════════════════"

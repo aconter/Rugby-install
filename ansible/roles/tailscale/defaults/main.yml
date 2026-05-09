@@ -1,0 +1,8 @@
+---
+# Tailscale — VPN mesh pour accès SSH depuis n'importe quel réseau
+# L'auth key est passée via --extra-vars tailscale_authkey=<key>
+# ou depuis le secret GitHub TAILSCALE_AUTH_KEY
+
+tailscale_authkey: ""          # obligatoire à la première installation
+tailscale_ssh: true            # activer SSH via Tailscale (accès depuis l'extérieur)
+tailscale_accept_routes: true  # accepter les routes du réseau Tailscale

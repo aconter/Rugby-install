@@ -23,6 +23,11 @@ on:
         required: false
         default: false
         type: boolean
+      install_tailscale:
+        description: 'Installer Tailscale (SSH depuis n'importe quel réseau)'
+        required: false
+        default: false
+        type: boolean
 
 # Un seul provisioning à la fois
 concurrency:
@@ -87,6 +92,8 @@ jobs:
             --extra-vars "install_cvat=${{ inputs.install_cvat }}" \
             --extra-vars "install_minio=${{ inputs.install_minio }}" \
             --extra-vars "install_mlflow=${{ inputs.install_mlflow }}" \
+            --extra-vars "install_tailscale=${{ inputs.install_tailscale }}" \
+            --extra-vars "tailscale_authkey=${{ secrets.TAILSCALE_AUTH_KEY }}" \
             $CVAT_VARS \
             -v
 
