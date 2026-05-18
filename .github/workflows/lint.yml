@@ -18,7 +18,7 @@ jobs:
         run: pip install ansible-lint
 
       - name: Installer les collections requises
-        run: ansible-galaxy collection install containers.podman community.general
+        run: ansible-galaxy collection install containers.podman community.general ansible.posix
 
       - name: Linter les playbooks
         run: ansible-lint ansible/site.yml

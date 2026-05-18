@@ -39,7 +39,7 @@ jobs:
       - name: Installer Ansible
         run: |
           pip install --quiet ansible
-          ansible-galaxy collection install containers.podman community.general
+          ansible-galaxy collection install containers.podman community.general ansible.posix
 
       - name: Créer l'inventaire
         run: |
