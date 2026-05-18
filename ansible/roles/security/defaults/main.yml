@@ -1,11 +1,33 @@
 ---
+# ── SSH ────────────────────────────────────────────────────────────────────────
 security_ssh_port: 22
 security_ssh_permit_root_login: "no"
 security_ssh_password_auth: "no"
 security_ssh_max_auth_tries: 3
+security_ssh_login_grace_time: 30        # secondes max pour s'authentifier
+security_ssh_client_alive_interval: 300  # déconnexion après 5 min d'inactivité
+security_ssh_client_alive_count_max: 2
+security_ssh_allowed_users: ""           # ex: "antoine louis" — vide = tous les users
 
-security_fail2ban_maxretry: 5
-security_fail2ban_bantime: 3600    # 1h
-security_fail2ban_findtime: 600    # 10min
+# ── fail2ban ───────────────────────────────────────────────────────────────────
+security_fail2ban_maxretry: 3       # 3 tentatives max (5 en local)
+security_fail2ban_bantime: 86400    # 24h de ban (1h en local)
+security_fail2ban_findtime: 600     # fenêtre de détection : 10 min
 
+# ── Firewall — ports publics (accessibles depuis internet) ────────────────────
+# Tout ce qui n'est pas dans cette liste est bloqué
+security_public_ports:
+  - "{{ security_ssh_port }}/tcp"  # SSH
+  - "8080/tcp"                     # CVAT
+  - "3000/tcp"                     # Grafana
+
+# ── Firewall — ports internes (localhost uniquement) ─────────────────────────
+# Ces ports sont liés à localhost — pas besoin de les ouvrir dans firewalld
+# Prometheus, Node Exporter, MLflow, MinIO API, etc.
+# Accessible via SSH tunnel si besoin : ssh -L 9090:localhost:9090 user@<IP>
+
+# ── Sysctl — durcissement kernel réseau ───────────────────────────────────────
+security_sysctl_hardening: true
+
+# ── Mises à jour automatiques ─────────────────────────────────────────────────
 security_auto_updates: true

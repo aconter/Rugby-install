@@ -23,6 +23,16 @@ on:
         required: false
         default: false
         type: boolean
+      is_vps:
+        description: 'Machine sur IP publique (VPS) — sécurité renforcée, pas de mDNS'
+        required: false
+        default: false
+        type: boolean
+      ssh_allowed_users:
+        description: 'Utilisateurs SSH autorisés (ex: antoine louis) — vide = tous'
+        required: false
+        default: ''
+        type: string
 
 # Un seul provisioning à la fois
 concurrency:
@@ -87,6 +97,8 @@ jobs:
             --extra-vars "install_cvat=${{ inputs.install_cvat }}" \
             --extra-vars "install_minio=${{ inputs.install_minio }}" \
             --extra-vars "install_mlflow=${{ inputs.install_mlflow }}" \
+            --extra-vars "is_vps=${{ inputs.is_vps }}" \
+            --extra-vars "security_ssh_allowed_users='${{ inputs.ssh_allowed_users }}'" \
 
             $CVAT_VARS \
             -v

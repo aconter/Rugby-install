@@ -10,8 +10,11 @@
     state: present
   become: true
 
-- name: Activer CRB via dnf config-manager
-  ansible.builtin.command: dnf config-manager --set-enabled crb
+- name: Activer CRB via dnf config-manager (AlmaLinux 9 et 10)
+  ansible.builtin.command: >
+    dnf config-manager
+    {{ '--set-enabled' if ansible_distribution_major_version | int >= 10 else '--enable' }}
+    crb
   become: true
   changed_when: false
   failed_when: false
@@ -42,18 +45,28 @@
       - glib2-devel
       - lm_sensors
       - sysbench
+    state: present
+  become: true
+
+# avahi/mDNS uniquement sur réseau local (inutile sur VPS)
+- name: Installer avahi (résolution .local) — réseau local uniquement
+  ansible.builtin.dnf:
+    name:
       - avahi
       - nss-mdns
     state: present
   become: true
+  when: not (is_vps | default(false) | bool)
+  failed_when: false
 
-- name: Activer avahi-daemon (résolution hostname.local)
+- name: Activer avahi-daemon
   ansible.builtin.systemd:
     name: avahi-daemon
     enabled: true
     state: started
     scope: system
   become: true
+  when: not (is_vps | default(false) | bool)
   failed_when: false
 
 - name: Autoriser mDNS dans firewalld
@@ -62,6 +75,7 @@
     firewall-cmd --add-service=mdns 2>/dev/null || true
   become: true
   changed_when: false
+  when: not (is_vps | default(false) | bool)
 
 - name: Installer ffmpeg
   ansible.builtin.dnf:

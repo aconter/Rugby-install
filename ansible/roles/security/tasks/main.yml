@@ -1,14 +1,11 @@
 ---
 # ── Mises à jour de sécurité automatiques ─────────────────────────────────────
-# dnf-automatic n'existe pas sur AlmaLinux 10 (dnf5) — on utilise un timer systemd natif
-
 - name: Créer le script de mise à jour sécurité
   ansible.builtin.copy:
     dest: /usr/local/bin/security-update.sh
     mode: "0755"
     content: |
       #!/bin/bash
-      # Applique uniquement les mises à jour de sécurité
       /usr/bin/dnf upgrade --security -y --quiet 2>&1 | logger -t security-update
   become: true
 
@@ -63,11 +60,55 @@
     - { regexp: '^#?PermitRootLogin',        line: 'PermitRootLogin {{ security_ssh_permit_root_login }}' }
     - { regexp: '^#?PasswordAuthentication', line: 'PasswordAuthentication {{ security_ssh_password_auth }}' }
     - { regexp: '^#?MaxAuthTries',           line: 'MaxAuthTries {{ security_ssh_max_auth_tries }}' }
+    - { regexp: '^#?LoginGraceTime',         line: 'LoginGraceTime {{ security_ssh_login_grace_time }}' }
+    - { regexp: '^#?ClientAliveInterval',    line: 'ClientAliveInterval {{ security_ssh_client_alive_interval }}' }
+    - { regexp: '^#?ClientAliveCountMax',    line: 'ClientAliveCountMax {{ security_ssh_client_alive_count_max }}' }
     - { regexp: '^#?X11Forwarding',          line: 'X11Forwarding no' }
     - { regexp: '^#?AllowAgentForwarding',   line: 'AllowAgentForwarding no' }
     - { regexp: '^#?PrintMotd',              line: 'PrintMotd no' }
+    - { regexp: '^#?PermitEmptyPasswords',   line: 'PermitEmptyPasswords no' }
+    - { regexp: '^#?MaxStartups',            line: 'MaxStartups 3:50:10' }
+    - { regexp: '^#?Protocol',               line: 'Protocol 2' }
   notify: restart sshd
   failed_when: false
+
+- name: Restreindre SSH aux utilisateurs autorisés
+  ansible.builtin.lineinfile:
+    path: /etc/ssh/sshd_config
+    regexp: '^#?AllowUsers'
+    line: "AllowUsers {{ security_ssh_allowed_users }}"
+  become: true
+  when: security_ssh_allowed_users | length > 0
+  notify: restart sshd
+  failed_when: false
+
+# ── Durcissement kernel (sysctl) ───────────────────────────────────────────────
+- name: Appliquer les paramètres sysctl de sécurité
+  ansible.posix.sysctl:
+    name: "{{ item.name }}"
+    value: "{{ item.value }}"
+    state: present
+    reload: true
+  become: true
+  when: security_sysctl_hardening | bool
+  failed_when: false
+  loop:
+    # Protection SYN flood
+    - { name: net.ipv4.tcp_syncookies,             value: "1" }
+    # Pas de réponse aux pings broadcast (smurf attack)
+    - { name: net.ipv4.icmp_echo_ignore_broadcasts, value: "1" }
+    # Ignorer les ICMP redirects (man-in-the-middle)
+    - { name: net.ipv4.conf.all.accept_redirects,   value: "0" }
+    - { name: net.ipv4.conf.all.send_redirects,     value: "0" }
+    # Anti IP spoofing
+    - { name: net.ipv4.conf.all.rp_filter,          value: "1" }
+    - { name: net.ipv4.conf.default.rp_filter,      value: "1" }
+    # Pas de source routing
+    - { name: net.ipv4.conf.all.accept_source_route, value: "0" }
+    # Log les paquets suspects
+    - { name: net.ipv4.conf.all.log_martians,        value: "1" }
+    # Désactiver IPv6 si non utilisé
+    - { name: net.ipv6.conf.all.accept_redirects,    value: "0" }
 
 # ── fail2ban ───────────────────────────────────────────────────────────────────
 - name: Installer fail2ban
@@ -76,21 +117,33 @@
     state: present
   become: true
 
-- name: Configurer fail2ban (jail SSH)
+- name: Configurer fail2ban (IP publique — règles strictes)
   ansible.builtin.copy:
     dest: /etc/fail2ban/jail.local
     mode: "0644"
     content: |
       [DEFAULT]
-      bantime  = {{ security_fail2ban_bantime }}
-      findtime = {{ security_fail2ban_findtime }}
-      maxretry = {{ security_fail2ban_maxretry }}
-      backend  = systemd
+      bantime   = {{ security_fail2ban_bantime }}
+      findtime  = {{ security_fail2ban_findtime }}
+      maxretry  = {{ security_fail2ban_maxretry }}
+      backend   = systemd
+      banaction = firewallcmd-rich-rules
+      banaction_allports = firewallcmd-allports
 
       [sshd]
-      enabled = true
-      port    = {{ security_ssh_port }}
-      logpath = %(sshd_log)s
+      enabled  = true
+      port     = {{ security_ssh_port }}
+      logpath  = %(sshd_log)s
+      maxretry = {{ security_fail2ban_maxretry }}
+      bantime  = {{ security_fail2ban_bantime }}
+
+      # Bloquer les scans de ports répétés
+      [port-scan]
+      enabled  = false
+      filter   = portscan
+      logpath  = /var/log/messages
+      maxretry = 5
+      bantime  = 86400
   become: true
   notify: restart fail2ban
 
@@ -112,30 +165,44 @@
     scope: system
   become: true
 
-- name: Ports autorisés (SSH + CVAT + monitoring)
+- name: Bloquer tout par défaut (zone public)
   ansible.builtin.shell: |
-    firewall-cmd --permanent --add-port={{ item }} 2>/dev/null || true
-    firewall-cmd --add-port={{ item }} 2>/dev/null || true
+    firewall-cmd --permanent --set-default-zone=drop 2>/dev/null || true
+    firewall-cmd --set-default-zone=drop 2>/dev/null || true
   become: true
-  loop:
-    - "22/tcp"
-    - "8080/tcp"   # CVAT
-    - "9090/tcp"   # Prometheus
-    - "9100/tcp"   # Node Exporter
-    - "9101/tcp"   # Podman Exporter
-    - "9115/tcp"   # Blackbox Exporter
-    - "9191/tcp"   # Fail2ban Exporter
-    - "3001/tcp"   # Grafana
   changed_when: false
+  failed_when: false
+
+- name: Ouvrir uniquement les ports publics nécessaires
+  ansible.builtin.shell: |
+    firewall-cmd --permanent --zone=drop --add-port={{ item }} 2>/dev/null || true
+    firewall-cmd --zone=drop --add-port={{ item }} 2>/dev/null || true
+  become: true
+  loop: "{{ security_public_ports }}"
+  changed_when: false
+
+- name: Autoriser le trafic loopback (localhost)
+  ansible.builtin.shell: |
+    firewall-cmd --permanent --zone=trusted --add-interface=lo 2>/dev/null || true
+    firewall-cmd --zone=trusted --add-interface=lo 2>/dev/null || true
+  become: true
+  changed_when: false
+  failed_when: false
 
 # ── Résumé ─────────────────────────────────────────────────────────────────────
 - name: Résumé sécurité
   ansible.builtin.debug:
     msg:
-      - "════════════════════════════════════════"
-      - "  Sécurité configurée"
-      - "════════════════════════════════════════"
-      - "  SSH        : root=non, mdp=non, maxRetry={{ security_ssh_max_auth_tries }}"
+      - "════════════════════════════════════════════════"
+      - "  Sécurité configurée (IP publique)"
+      - "════════════════════════════════════════════════"
+      - "  SSH        : root=non, mdp=non, maxRetry={{ security_ssh_max_auth_tries }}, grace={{ security_ssh_login_grace_time }}s"
       - "  fail2ban   : ban={{ security_fail2ban_bantime }}s après {{ security_fail2ban_maxretry }} tentatives"
-      - "  Auto-MAJ   : sécurité hebdomadaire (security-update.timer)"
-      - "════════════════════════════════════════"
+      - "  Firewall   : zone=drop, ports ouverts={{ security_public_ports | join(', ') }}"
+      - "  Sysctl     : protection SYN flood, anti-spoofing, anti-redirect"
+      - "  Auto-MAJ   : sécurité hebdomadaire (dimanche 03h)"
+      - "  Ports internes (Prometheus, MinIO...) : localhost uniquement"
+      - "  Accès distant via SSH tunnel :"
+      - "    ssh -L 9090:localhost:9090 user@<IP>  → Prometheus"
+      - "    ssh -L 9001:localhost:9001 user@<IP>  → MinIO Console"
+      - "════════════════════════════════════════════════"
