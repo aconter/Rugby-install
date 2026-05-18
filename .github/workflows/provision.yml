@@ -106,7 +106,6 @@ jobs:
             --extra-vars "install_mlflow=${{ inputs.install_mlflow }}" \
             --extra-vars "is_vps=${{ inputs.is_vps }}" \
             --extra-vars "security_ssh_allowed_users='${{ inputs.ssh_allowed_users }}'" \
-
             $CVAT_VARS \
             -v
 
