@@ -26,20 +26,6 @@
         - minio
         - mlflow
 
-    - name: Détecter si Tailscale est déjà installé
-      tags: always
-      ansible.builtin.stat:
-        path: /usr/bin/tailscale
-      register: _tailscale_bin
-
-    - name: Activer install_tailscale si déjà installé
-      tags: always
-      ansible.builtin.set_fact:
-        install_tailscale: true
-      when:
-        - not (install_tailscale | default(false) | bool)
-        - _tailscale_bin.stat.exists
-
     - name: Activer install_cvat si le service existe déjà
       tags: always
       ansible.builtin.set_fact:
@@ -68,10 +54,9 @@
       tags: always
       ansible.builtin.debug:
         msg:
-          - "Tailscale : {{ 'oui' if (install_tailscale | default(false) | bool) else 'non' }}"
-          - "CVAT      : {{ 'oui' if (install_cvat       | default(false) | bool) else 'non' }}"
-          - "MinIO     : {{ 'oui' if (install_minio      | default(false) | bool) else 'non' }}"
-          - "MLflow    : {{ 'oui' if (install_mlflow     | default(false) | bool) else 'non' }}"
+          - "CVAT   : {{ 'oui' if (install_cvat  | default(false) | bool) else 'non' }}"
+          - "MinIO  : {{ 'oui' if (install_minio  | default(false) | bool) else 'non' }}"
+          - "MLflow : {{ 'oui' if (install_mlflow | default(false) | bool) else 'non' }}"
 
   roles:
     - role: system      # packages AlmaLinux 10, EPEL, Python 3.12, ffmpeg
@@ -113,6 +98,3 @@
       tags: mlflow
       when: install_mlflow | default(false) | bool
 
-    - role: tailscale   # VPN mesh — accès SSH depuis n'importe quel réseau (optionnel)
-      tags: tailscale
-      when: install_tailscale | default(false) | bool
