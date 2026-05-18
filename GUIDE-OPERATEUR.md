@@ -12,7 +12,8 @@
 3. [Annoter des vidéos (CVAT)](#3-annoter-des-vidéos-cvat)
 4. [Supervision (Grafana)](#4-supervision-grafana)
 5. [Sauvegarder CVAT](#5-sauvegarder-cvat)
-6. [Résolution de problèmes rapide](#6-résolution-de-problèmes-rapide)
+6. [Phase 6 — Numéros de maillot](#6-phase-6--numéros-de-maillot)
+7. [Résolution de problèmes rapide](#7-résolution-de-problèmes-rapide)
 
 > Pour les détails techniques, les ports, les commandes avancées et le dépannage complet → [Documentation](DOCUMENTATION.md)
 
@@ -223,7 +224,87 @@ Sauvegarde automatique chaque dimanche à 3h. Conservée 28 jours dans `~/cvat-b
 
 ---
 
-## 6. Résolution de problèmes rapide
+## 6. Phase 6 — Numéros de maillot
+
+> **Pourquoi c'est la phase la plus importante pour le produit ?**
+> Sans Phase 6 : les rapports affichent "ID=3 a parcouru 7.2 km".
+> Avec Phase 6 : "Le **n°10** a parcouru 7.2 km — 68% côté droit".
+> C'est ce qui rend le rapport concret et exploitable pour un coach.
+
+Phase 6 est disponible en deux modes : manuel (immédiatement) et automatique (OCR, à développer).
+
+---
+
+### Mode 1 — Mapping manuel (15-30 min par match)
+
+À faire **une fois par match** après avoir lancé l'analyse (Phase 5).
+
+**1. Ouvrir la vidéo** à la minute 0 (coup d'envoi) — tous les joueurs sont en position.
+
+**2. Dans les résultats de tracking**, noter quel ID correspond à quel numéro de maillot.
+
+**3. Créer le fichier `players.json`** dans `~/rugby-ai/data/outputs/<nom_match>/` :
+
+```json
+{
+  "match": "MARMANDE-NANTES_5fps.mp4",
+  "team1": {
+    "3":  10,
+    "7":  4,
+    "12": 15,
+    "1":  1,
+    "9":  2,
+    "14": 3
+  },
+  "team2": {
+    "5":  9,
+    "8":  1,
+    "11": 7,
+    "2":  13,
+    "6":  11,
+    "13": 15
+  }
+}
+```
+
+*(clé = ID de tracking StrongSORT, valeur = numéro de maillot réel)*
+
+**4. Relancer la génération des stats** — les rapports afficheront les vrais numéros.
+
+---
+
+### Mode 2 — OCR automatique (à développer)
+
+Lit les numéros directement sur les crops de maillots, avec vote sur 30 frames.
+Précision cible : > 80% sur frames nettes.
+
+**Lancer l'OCR :**
+
+```bash
+# Sur la machine, après analyse Phase 4 :
+python3 ~/rugby-ai/scripts/ocr_jersey.py \
+    --tracking ~/rugby-ai/data/outputs/MARMANDE-NANTES_5fps/tracks.json \
+    --video ~/rugby-videos/MARMANDE-NANTES_5fps.mp4 \
+    --output ~/rugby-ai/data/outputs/MARMANDE-NANTES_5fps/players.json
+```
+
+Durée estimée : **75 secondes** (traite uniquement les 5 premières minutes de vidéo).
+
+> Script OCR non encore créé — voir [Roadmap Phase 6](ROADMAP-IA.md#phase-6--reconnaissance-des-numéros-de-maillot).
+
+---
+
+### Résultat attendu
+
+```
+n°10  → heatmap : milieu du terrain, côté droit 68%
+n°4   → distance : 7.2 km, 3 sprints > 20 km/h
+n°9   → zone de jeu : 40% ruck, 30% côté ouvert
+```
+
+---
+
+## 7. Résolution de problèmes rapide
 
 | Symptôme | Solution rapide |
 |----------|----------------|

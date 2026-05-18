@@ -8,10 +8,15 @@ Ne pas passer à la suivante avant d'avoir validé les critères de réussite.
 ## Vue d'ensemble
 
 ```
-Phase 1  →  Phase 2  →  Phase 3  →  Phase 4  →  Phase 5
-Annoter     Entraîner   Ballon      Re-ID       Stats
-300 frames  équipes     100 frames  StrongSORT  Heatmaps
+Phase 1  →  Phase 2  →  Phase 3  →  Phase 4  →  Phase 5  →  Phase 6
+Annoter     Entraîner   Ballon      Re-ID       Stats        Numéros
+300 frames  équipes     100 frames  StrongSORT  Heatmaps     maillots
 ```
+
+> **Phase 6 = clé de voûte du produit.**
+> Sans elle, les stats sont liées à des IDs arbitraires (ID=3, ID=7).
+> Avec elle : "Le n°10 a parcouru 7.2 km — 68% côté droit".
+> C'est ce qui rend le rapport utile pour un coach.
 
 ---
 

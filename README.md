@@ -13,6 +13,7 @@
 | Comprendre l'architecture technique | [Documentation](DOCUMENTATION.md) |
 | Comprendre les phases IA | [Roadmap IA](ROADMAP-IA.md) |
 | Rejoindre le projet pour annoter | [Guide Louis](LOUIS.md) |
+| Utiliser un GPU Vast.ai (entraînement) | [Guide GPU](GUIDE-GPU.md) |
 
 ---
 
@@ -21,6 +22,21 @@
 ```
 GitHub Actions → Runner (AlmaLinux) → Ansible → Podman + CVAT + Monitoring
 ```
+
+---
+
+## Pipeline IA — les 6 phases
+
+```
+Phase 1       Phase 2       Phase 3     Phase 4       Phase 5     Phase 6
+Annoter   →   Entraîner →   Ballon  →   Re-ID     →   Stats   →   Numéros
+300 frames    équipes       100 frames  StrongSORT    Heatmaps    maillots
+```
+
+> **Phase 6 est la plus importante pour le produit final** :
+> elle associe chaque joueur tracké à son vrai numéro de maillot.
+> Sans elle, les rapports affichent "ID=3 a parcouru 7 km".
+> Avec elle : "Le n°10 a parcouru 7 km — 68% côté droit".
 
 ---
 

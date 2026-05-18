@@ -382,29 +382,81 @@ Exploiter toutes les données de tracking pour produire des stats utiles.
 
 ## Phase 6 — Reconnaissance des numéros de maillot
 
+> **C'est la phase la plus importante pour le produit.**
+> Elle permet d'afficher "Le **n°10** a parcouru 7 km" au lieu de "ID=3 a parcouru 7 km".
+> Sans elle, les rapports ne sont pas exploitables par un coach.
+
 ### Objectif
 Associer chaque ID de tracking au vrai numéro de maillot du joueur.
 
-### Solution immédiate — Mapping manuel (15-30 min par match)
+---
+
+### Ta mission dans la Phase 6 — Deux tâches
+
+#### Tâche A — Mapping manuel (15-30 min par match)
+
+Dès que Phase 4 (tracking) est terminée :
 
 ```
-1. Trouver une frame claire au coup d'envoi
-2. Noter quel ID correspond à quel numéro
+1. Ouvrir la vidéo à la minute 0 (coup d'envoi)
+   → tous les joueurs sont en position, numéros visibles dans le dos
+
+2. Dans les résultats de tracking (fichier tracks.json),
+   repérer quel ID correspond à quel numéro
+
 3. Créer le fichier players.json :
 ```
 
 ```json
 {
-  "team1": { "3": 10, "7": 4, "12": 15 },
-  "team2": { "5": 9,  "8": 1, "11": 7  }
+  "match": "MARMANDE-NANTES_5fps.mp4",
+  "team1": { "3": 10, "7": 4, "12": 15, "1": 1, "9": 2 },
+  "team2": { "5": 9,  "8": 1, "11": 7,  "2": 13, "6": 11 }
 }
 ```
 
-### Solution automatique (plus tard)
+*(clé = ID de tracking, valeur = numéro de maillot)*
 
-OCR (lecture automatique des numéros) sur les crops de joueurs,
-avec vote sur 30 frames pour fiabilité.
-→ Précision cible : >80% sur frames nettes.
+**Astuce :** mets la vidéo en pause à la 3e seconde — les joueurs se déplacent encore lentement vers leurs positions, les numéros sont bien visibles.
+
+---
+
+#### Tâche B — Annoter 500 crops de maillots dans CVAT (Phase 6 automatique)
+
+Pour entraîner le modèle OCR custom, il faut **500 images de dos de joueurs** avec le numéro visible, labellisées par numéro (1 à 15).
+
+**Dans CVAT :**
+
+```
+Task "Phase 6 — Crops maillots" → Job → annoter chaque crop
+Label = numéro visible sur le maillot (1, 2, 3, ... 15)
+Ignorer si numéro flou, coupé, ou illisible
+```
+
+**Ce qu'on cherche dans chaque crop :**
+- Numéro clairement visible sur fond uni
+- Pas de flou de mouvement
+- Au moins 30×20 pixels pour le chiffre
+
+**Volume à atteindre par numéro :**
+
+| Numéro | Quantité cible | Remarque |
+|--------|---------------|---------|
+| 1 à 15 | ~33 crops chacun | = 500 total |
+| 10, 9, 15 | En priorité | Plus fréquents dans les rapports |
+
+**Raccourcis dans CVAT pour aller vite :**
+- `F` / `D` : frame suivante / précédente
+- `1` à `9` : activer le label correspondant
+- `Ctrl+S` : sauvegarder
+
+---
+
+### Solution automatique (à développer)
+
+OCR automatique sur les crops de joueurs, avec vote sur 30 frames pour fiabilité.
+Précision cible : **> 80%** sur frames nettes.
+Durée de traitement : **75 secondes** (uniquement les 5 premières minutes du match).
 
 ---
 
@@ -413,6 +465,7 @@ avec vote sur 30 frames pour fiabilité.
 | Workflow | À quoi ça sert | Quand l'utiliser |
 |----------|---------------|-----------------|
 | **Pré-annoter une vidéo** | Détecte joueurs auto avec YOLOv8 | Avant chaque nouvelle vidéo CVAT |
+| **Analyser une vidéo** | Tracking + stats Phase 5 | Après entraînement Phase 2-3 |
 | **Provision Machine** | Installe/met à jour le serveur | Première install ou mise à jour |
 | **Auto-déploiement** | Vérifie et répare les services | Automatique à chaque push git |
 | **Backup CVAT** | Sauvegarde toutes les annotations | Manuellement chaque semaine |
