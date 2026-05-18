@@ -4,11 +4,6 @@
     path: "{{ runner_dir }}/config.sh"
   register: runner_runner_installed
 
-- name: Vérifier si le service runner est déjà enregistré
-  ansible.builtin.stat:
-    path: "/etc/systemd/system/actions.runner.{{ runner_repo_url | regex_replace('https://github.com/', '') | replace('/', '-') }}.{{ runner_name }}.service"
-  register: runner_service_file
-
 - name: Créer le répertoire du runner
   ansible.builtin.file:
     path: "{{ runner_dir }}"
@@ -71,11 +66,11 @@
   args:
     chdir: "{{ runner_dir }}"
   become: true
-  when:
-    - not runner_service_file.stat.exists
-    - runner_runner_installed.stat.exists or runner_token | length > 0
+  when: runner_runner_installed.stat.exists or runner_token | length > 0
   register: runner_svc_install
   changed_when: runner_svc_install.rc == 0
+  # "exists" dans stderr = service déjà installé → pas une erreur
+  failed_when: runner_svc_install.rc != 0 and 'exists' not in (runner_svc_install.stderr | default(''))
 
 - name: Démarrer et activer le service runner
   ansible.builtin.systemd:
