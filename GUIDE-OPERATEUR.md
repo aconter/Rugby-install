@@ -1,6 +1,6 @@
 # Guide Opérateur — Rugby AI
 
-> Checklist pas-à-pas. Aucune connaissance technique requise.  
+> Checklist pas-à-pas. Aucune connaissance technique requise.
 > Temps total installation : ~30 minutes (dont ~15 min d'attente téléchargements)
 
 ---
@@ -12,16 +12,16 @@
 3. [Annoter des vidéos (CVAT)](#3-annoter-des-vidéos-cvat)
 4. [Supervision (Grafana)](#4-supervision-grafana)
 5. [Sauvegarder CVAT](#5-sauvegarder-cvat)
-6. [Mettre à jour la machine](#6-mettre-à-jour-la-machine)
-7. [Commandes utiles](#7-commandes-utiles)
-8. [Résolution de problèmes](#8-résolution-de-problèmes)
+6. [Résolution de problèmes rapide](#6-résolution-de-problèmes-rapide)
+
+> Pour les détails techniques, les ports, les commandes avancées et le dépannage complet → [Documentation](DOCUMENTATION.md)
 
 ---
 
 ## 1. Installation de zéro
 
 ### Prérequis
-- [ ] Machine avec **AlmaLinux 10** installé
+- [ ] Machine avec **AlmaLinux 9 ou 10** installé (locale ou VPS)
 - [ ] Accès SSH depuis ton PC
 - [ ] Compte GitHub avec accès aux repos `rugby-ai` et `rugby-ai-bootstrap`
 
@@ -62,7 +62,6 @@ Sur https://github.com/aconter/rugby-ai-bootstrap/settings/secrets/actions :
 | Secret | Valeur |
 |--------|--------|
 | `RUGBY_GIT_SSH_PRIVATE_KEY` | Contenu complet de la clé privée |
-| `CVAT_ADMIN_PASSWORD` | Ton mot de passe CVAT (ex: `Rugby2026!`) |
 
 ---
 
@@ -88,19 +87,18 @@ sudo ./svc.sh install && sudo ./svc.sh start
 ### Étape 6 — Lancer le provisioning complet
 
 **GitHub → Actions → Provision Machine → Run workflow**
-- **Tags** : laisser vide (installe tout)
-- **Installer CVAT** : cocher si tu veux annoter des vidéos
-- **Mot de passe CVAT** : remplir si CVAT coché
+
+| Paramètre | Description | Valeur |
+|-----------|-------------|--------|
+| `grafana_password` | Mot de passe Grafana admin | Choisis-en un fort |
+| `is_vps` | Machine sur IP publique ? | ✅ si VPS, ❌ si local |
+| `ssh_allowed_users` | Utilisateurs SSH autorisés | `antoine louis` |
+| `install_cvat` | Installer CVAT | ✅ |
+| `cvat_password` | Mot de passe admin CVAT | Choisis-en un fort |
+| `install_minio` | Installer MinIO (optionnel) | selon besoin |
+| `install_mlflow` | Installer MLflow (optionnel) | selon besoin |
 
 ✅ Attendre ~15-20 min. Le job doit passer vert.
-
-Ce que ça installe automatiquement :
-- Python 3.12, Git, ffmpeg
-- Podman rootless
-- Images Docker (pipeline YOLOv8)
-- **Sécurité** : fail2ban, SSH durci, mises à jour auto
-- **Monitoring** : Node Exporter, Prometheus, Grafana, Blackbox, Podman Exporter
-- CVAT (si coché)
 
 ---
 
@@ -116,6 +114,20 @@ systemctl --user is-active node-exporter && echo "✓ Monitoring"
 
 ---
 
+### Étape 8 — Ajouter ta clé SSH Windows (une seule fois)
+
+Après provisioning, la connexion par mot de passe est désactivée.
+
+```powershell
+# Windows PowerShell — générer une clé si pas encore fait
+ssh-keygen -t ed25519 -f ~/.ssh/id_ed25519
+```
+
+**GitHub → Actions → Ajouter clé SSH Windows → Run workflow**
+→ Coller le contenu de `~/.ssh/id_ed25519.pub`
+
+---
+
 ## 2. Analyser une vidéo
 
 ### Déposer la vidéo sur la machine
@@ -128,40 +140,36 @@ scp mon-match.mp4 antoine@<IP>:~/rugby-videos/
 
 **GitHub → Actions → Analyser une vidéo → Run workflow**
 
-| Paramètre | Valeur recommandée | Description |
-|-----------|-------------------|-------------|
-| `video` | `mon-match.MP4` | Nom du fichier dans `~/rugby-videos/` |
-| `mode` | `track` | Tracking avec IDs persistants |
-| `fps` | `5` | Réduit de 50fps → 5fps (10x plus rapide) |
-| `model` | `yolov8n.pt` | Modèle rapide (CPU) |
-| `classes` | `0 32` | 0=joueurs, 32=ballon |
-| `no_video` | coché | Plus rapide (pas de vidéo annotée) |
-| `export_json` | coché | Exporte les détections |
+| Paramètre | Valeur recommandée |
+|-----------|--------------------|
+| `video` | `mon-match.MP4` |
+| `mode` | `track` |
+| `fps` | `5` |
+| `model` | `yolov8n.pt` |
 
-### Durées estimées (vidéo 95min)
+### Durées estimées (vidéo 95 min, CPU)
 
-| FPS | Durée analyse |
-|-----|--------------|
-| 50fps (original) | ~12 heures |
+| FPS | Durée |
+|-----|-------|
 | 5fps | ~1h15 |
 | 2fps | ~30 min |
 
-### Résultats
-
-Dans `~/rugby-ai/data/outputs/` :
-- `<video>_track_results.json` — positions joueurs par frame
-- `<video>_track_annotated.mp4` — vidéo avec boîtes (si no_video décoché)
+Résultats dans `~/rugby-ai/data/outputs/`.
 
 ---
 
 ## 3. Annoter des vidéos (CVAT)
 
+→ Voir le **[Guide Louis](LOUIS.md)** pour les instructions complètes d'annotation pas-à-pas.
+
 ### Accéder à CVAT
 
-URL : `http://<IP>:8080`  
-Login : `admin` / ton mot de passe CVAT
+```
+URL   : http://<IP>:8080
+Login : admin / <ton mot de passe CVAT>
+```
 
-### Créer un projet
+### Créer un projet (première fois)
 
 1. **Projects → +** → Nom : `Rugby IA`
 2. Onglet **Raw** → coller les labels :
@@ -175,47 +183,22 @@ Login : `admin` / ton mot de passe CVAT
 ]
 ```
 
-### Créer une tâche
-
-1. Dans le projet → **+** (bas de page)
-2. **Name** : nom du match
-3. **Subset** : `train`
-4. **Select files → Connected file share** → sélectionner la vidéo
-5. **Advanced** → **Frame step** : `5`
-6. **Submit & Open**
-
-### Annoter
-
-- Dessiner des **rectangles** autour des joueurs/ballon
-- Assigner le bon label (`player_team1`, `player_team2`, `ball`, `referee`)
-- ~500-1000 frames annotées suffisent pour un fine-tuning
-
-### Exporter les annotations
-
-**Menu ⋮ → Export dataset → YOLO 1.1**
-
 ---
 
 ## 4. Supervision (Grafana)
 
-### Accéder à Grafana
+```
+URL   : http://<IP>:3000
+Login : admin / <ton mot de passe Grafana>
+```
 
-URL : `http://<IP>:3001`  
-Login : `admin` / `rugby2026`
+### Première connexion — configurer la source de données
 
-### Configurer la source de données (première fois)
+1. **Configuration → Data Sources → Add data source → Prometheus**
+2. URL : `http://localhost:9090`
+3. **Save & Test** → doit afficher ✅
 
-1. **Configuration → Data Sources → Add data source**
-2. Choisir **Prometheus**
-3. URL : `http://localhost:9090`
-4. **Save & Test** → doit afficher ✅
-
-### Importer un dashboard système
-
-1. **+ → Import**
-2. ID : `1860` (Node Exporter Full — dashboard officiel)
-3. Sélectionner ta source Prometheus
-4. **Import**
+Le dashboard est importé automatiquement par le provisioning.
 
 ### Ce qui est supervisé
 
@@ -225,120 +208,29 @@ Login : `admin` / `rugby2026`
 | RAM | > 90% utilisée |
 | CPU | > 85% pendant 10 min |
 | CVAT API | Ne répond pas |
-| cvat_server | Conteneur arrêté |
 | GitHub Runner | Service offline |
 | fail2ban | > 10 IPs bannies |
-| SSH | Port 22 inaccessible |
 
 ---
 
 ## 5. Sauvegarder CVAT
 
-### Sauvegarde manuelle
+**GitHub → Actions → Backup CVAT → Run workflow**
 
-**GitHub → Actions → Sauvegarder CVAT → Run workflow**
+Sauvegarde automatique chaque dimanche à 3h. Conservée 28 jours dans `~/cvat-backups/`.
 
-Sauvegarde automatique : **chaque dimanche à 3h du matin**
-
-Les sauvegardes sont dans `~/cvat-backups/` (conservées 28 jours).
-
-### En cas de réinstallation
-
-Les **annotations CVAT** sont dans les volumes Podman — elles survivent à un `provision.yml`.
-
-> ⚠️ Les volumes sont détruits **uniquement** par :
-> ```bash
-> podman-compose down -v   # DANGEREUX
-> podman volume prune      # DANGEREUX
-> podman system reset      # DANGEREUX
-> ```
+> Les annotations survivent à un reprovisioning normal. Elles sont détruites uniquement par `podman-compose down -v` ou `podman system reset`.
 
 ---
 
-## 6. Mettre à jour la machine
+## 6. Résolution de problèmes rapide
 
-**GitHub → Actions → Mettre à jour la machine → Run workflow**
-
-| Option | Description |
-|--------|-------------|
-| `update_os` | Patches de sécurité OS (recommandé) |
-| `update_images` | Rebuild l'image YOLOv8 pipeline |
-| `update_cvat` | Mise à jour vers dernière version CVAT |
-| `reboot` | Redémarre si nouveau kernel |
-
----
-
-## 7. Commandes utiles
-
-```bash
-# ── CVAT ─────────────────────────────────────────────────────────
-cd ~/cvat && podman-compose ps         # État des conteneurs CVAT
-systemctl --user restart cvat          # Redémarrer CVAT
-podman logs cvat_server --tail 50      # Logs CVAT
-systemctl --user stop cvat             # Arrêter CVAT
-
-# ── Monitoring ────────────────────────────────────────────────────
-systemctl --user status node-exporter  # État Node Exporter
-systemctl --user status prometheus     # État Prometheus
-systemctl --user restart grafana       # Redémarrer Grafana
-podman stats --no-stream               # RAM/CPU par conteneur
-
-# ── Analyses ──────────────────────────────────────────────────────
-ls -lh ~/rugby-ai/data/outputs/        # Résultats analyses
-ls -lh ~/rugby-videos/                 # Vidéos disponibles
-df -h ~/rugby-videos/                  # Espace disque
-
-# ── Sécurité ──────────────────────────────────────────────────────
-sudo fail2ban-client status sshd       # IPs bannies
-sudo journalctl -u fail2ban --since "1h ago"  # Logs fail2ban
-```
-
----
-
-## 8. Résolution de problèmes
-
-| Symptôme | Solution |
-|----------|---------|
+| Symptôme | Solution rapide |
+|----------|----------------|
 | CVAT inaccessible | `systemctl --user restart cvat` |
-| Connected file share vide | Vérifier `podman exec cvat_server ls /home/django/share` |
-| Analyse échoue (video) | Vérifier `ls ~/rugby-videos/` — fichier présent ? |
-| ffmpeg H.264 error | Utiliser l'image pipeline : `--entrypoint ffmpeg rugby-ai/pipeline:latest` |
-| Runner hors ligne | Relancer **Provision Machine** avec tag `runner` |
-| Grafana vide | Configurer datasource Prometheus (voir étape 4) |
-| Podman corrompu | `loginctl enable-linger $USER && systemctl --user start podman.socket` |
-| 404 sur CVAT | `podman restart traefik` |
-| Mot de passe CVAT oublié | Voir ci-dessous |
+| Grafana vide (No data) | Vérifier datasource Prometheus |
+| Runner hors ligne | **Provision Machine** → relance automatique |
+| SSH refusé | Workflow **Ajouter clé SSH Windows** |
+| Podman corrompu | `loginctl enable-linger $USER` puis redémarrer |
 
-### Réinitialiser le mot de passe CVAT
-
-```bash
-cd ~/cvat && podman-compose exec -T cvat_server python manage.py shell -c "
-from django.contrib.auth import get_user_model
-User = get_user_model()
-u = User.objects.get(username='admin')
-u.set_password('NouveauMotDePasse!')
-u.save()
-print('OK')
-"
-```
-
-### Trouver l'IP de la machine
-
-```bash
-ip -4 addr show | grep -oP '(?<=inet\s)\d+(\.\d+){3}' | grep -v 127
-```
-
----
-
-## Ports utilisés
-
-| Port | Service | Accès |
-|------|---------|-------|
-| 22 | SSH | Réseau local |
-| 8080 | CVAT | Réseau local |
-| 3001 | Grafana | Réseau local |
-| 9090 | Prometheus | Local seulement |
-| 9100 | Node Exporter | Local seulement |
-| 9101 | Podman Exporter | Local seulement |
-| 9115 | Blackbox Exporter | Local seulement |
-| 9191 | Fail2ban Exporter | Local seulement |
+→ Dépannage complet avec commandes détaillées : **[Documentation section 14](DOCUMENTATION.md#14-dépannage)**

@@ -41,11 +41,11 @@ Tout est automatisé : un seul clic sur GitHub suffit pour installer l'intégral
 ```mermaid
 graph TB
     subgraph Windows["💻 Windows (ton PC)"]
-        Browser["🌐 Navigateur\nCVAT :8080 | Grafana :3001"]
+        Browser["🌐 Navigateur\nCVAT :8080 | Grafana :3000"]
         GH["🐙 GitHub\nrepository"]
     end
 
-    subgraph AlmaLinux["🖥️ AlmaLinux 10"]
+    subgraph AlmaLinux["🖥️ AlmaLinux 9 ou 10"]
         Runner["⚙️ GitHub Actions Runner"]
         Ansible["📋 Ansible"]
 
@@ -57,7 +57,7 @@ graph TB
 
             subgraph Monitoring["📊 Monitoring"]
                 Prometheus["Prometheus :9090"]
-                Grafana["Grafana :3001"]
+                Grafana["Grafana :3000"]
                 NodeExp["Node Exporter :9100"]
                 PodmanExp["Podman Exporter :9101"]
                 Blackbox["Blackbox Exporter :9115"]
@@ -90,33 +90,35 @@ graph TB
 
 | Élément | Version | Rôle |
 |---------|---------|------|
-| AlmaLinux | 10.x | OS hôte |
+| AlmaLinux | 9.x ou 10.x | OS hôte |
 | Podman | 5.6+ | Moteur de conteneurs |
 | Python | 3.12 | Runtime IA |
 | Ansible | core | Outil d'automatisation |
 
 ### Secrets GitHub
 
-| Secret | Où | Valeur |
-|--------|----|--------|
-| `RUGBY_GIT_SSH_PRIVATE_KEY` | Settings → Secrets → Actions | Clé SSH privée de la machine |
-| `CVAT_ADMIN_PASSWORD` | Settings → Secrets → Actions | Mot de passe admin CVAT |
+| Secret | Valeur |
+|--------|--------|
+| `RUGBY_GIT_SSH_PRIVATE_KEY` | Clé SSH privée de la machine (pour cloner rugby-ai) |
 
 ### Ports utilisés
 
-| Port | Service | Accès |
-|------|---------|-------|
-| 22 | SSH | Réseau local |
-| 8080 | CVAT | Réseau local |
-| 3001 | Grafana | Réseau local |
-| 5000 | MLflow UI | Réseau local |
-| 9000 | MinIO API S3 | Réseau local |
-| 9001 | MinIO Console web | Réseau local |
-| 9090 | Prometheus | Local seulement |
-| 9100 | Node Exporter | Local seulement |
-| 9101 | Podman Exporter | Local seulement |
-| 9115 | Blackbox Exporter | Local seulement |
-| 9191 | Fail2ban Exporter | Local seulement |
+| Port | Service | Exposition |
+|------|---------|------------|
+| 22 | SSH | Public (VPS) / local |
+| 8080 | CVAT | Public (VPS) / local |
+| 3000 | Grafana | Public (VPS) / local |
+| 5000 | MLflow UI | **localhost uniquement** |
+| 9000 | MinIO API S3 | **localhost uniquement** |
+| 9001 | MinIO Console | **localhost uniquement** |
+| 9090 | Prometheus | **localhost uniquement** |
+| 9100 | Node Exporter | **localhost uniquement** |
+| 9101 | Podman Exporter | **localhost uniquement** |
+| 9115 | Blackbox Exporter | **localhost uniquement** |
+| 9191 | Fail2ban Exporter | **localhost uniquement** |
+
+> Sur VPS : seuls les ports 22, 8080, 3000 sont ouverts dans firewalld.
+> Pour accéder aux ports internes depuis ton PC : `ssh -L 9090:localhost:9090 user@<IP>`
 
 ---
 
@@ -175,7 +177,9 @@ rugby-ai-bootstrap/
 
 | Paramètre | Description |
 |-----------|-------------|
-| `tags` | Rôles à jouer (vide = tous sauf optionnels) |
+| `grafana_password` | Mot de passe admin Grafana |
+| `is_vps` | Active sécurité renforcée (firewall drop, pas de mDNS, /tmp noexec) |
+| `ssh_allowed_users` | Restreint SSH à ces users (ex: `antoine louis`) |
 | `install_cvat` | Installer CVAT ? |
 | `cvat_password` | Mot de passe admin CVAT |
 | `install_minio` | Installer MinIO (stockage S3) ? |
@@ -361,26 +365,44 @@ Installe le démon qui écoute les jobs. Corrige SELinux (`bin_t`) pour l'exécu
 
 ### 6.7 Rôle `security` — Sécurité
 
-```mermaid
-flowchart TD
-    A["security"] --> B["Mises à jour auto\nsecurity-update.timer\n(dimanche 3h)"]
-    A --> C["SSH durci\nroot=non, mdp=non\nMaxAuthTries=3"]
-    A --> D["fail2ban\nSSH jail\nban=1h après 5 échecs"]
-    A --> E["firewalld\nports autorisés"]
-```
-
-**Détail des mesures :**
+**Mesures de base (local et VPS) :**
 
 | Mesure | Configuration |
 |--------|--------------|
 | `PermitRootLogin` | no |
 | `PasswordAuthentication` | no |
 | `MaxAuthTries` | 3 |
-| fail2ban bantime | 3600s (1h) |
-| fail2ban maxretry | 5 tentatives |
+| `LoginGraceTime` | 30s |
+| fail2ban bantime | 86400s (24h sur VPS) |
+| fail2ban maxretry | 3 tentatives |
+| SELinux | enforcing vérifié au boot |
+| auditd | activé |
+| Core dumps | désactivés |
+| umask | 027 |
 | Mises à jour auto | `dnf upgrade --security` chaque dimanche |
 
-> **Attention :** Après le premier provisioning, la connexion SSH par mot de passe est désactivée. Utiliser le workflow **Ajouter une clé SSH** pour ajouter sa clé publique Windows.
+**Mesures supplémentaires si `is_vps=true` :**
+
+| Mesure | Détail |
+|--------|--------|
+| firewalld zone=drop | Tout bloqué sauf 22, 8080, 3000 |
+| /tmp noexec | Empêche l'exécution depuis /tmp |
+| Services désactivés | bluetooth, cups, avahi, rpcbind |
+| AllowUsers SSH | Restreint aux users définis dans `ssh_allowed_users` |
+
+**Sysctl hardening (tous) :**
+- SYN cookies (protection flood)
+- Blocage ICMP redirects (man-in-the-middle)
+- Anti IP spoofing (rp_filter)
+- Pas de source routing
+
+**Podman hardening (tous les containers) :**
+- `--security-opt no-new-privileges`
+- `--cap-drop=ALL` + caps minimaux
+- `--memory` et `--pids-limit` par container
+- `/etc/containers/containers.conf` : no-new-privileges global
+
+> **Après le premier provisioning :** la connexion SSH par mot de passe est désactivée. Utiliser le workflow **Ajouter une clé SSH** pour ajouter sa clé publique.
 
 ---
 
@@ -394,7 +416,7 @@ graph LR
     PodmanExp["Podman Exporter :9101\nConteneurs CPU/RAM/état"] --> Prometheus
     Blackbox["Blackbox Exporter :9115\nHTTP + TCP probes"] --> Prometheus
     Fail2banExp["Fail2ban Exporter :9191\nIPs bannies"] --> Prometheus
-    Prometheus["Prometheus :9090\nBase de données métriques"] --> Grafana["Grafana :3001\nDashboard visualisation"]
+    Prometheus["Prometheus :9090\nBase de données métriques"] --> Grafana["Grafana :3000\nDashboard visualisation"]
 ```
 
 **Services supervisés et alertes :**
@@ -411,9 +433,9 @@ graph LR
 | SSH | Port 22 inaccessible |
 
 **Accès Grafana :**
-- URL : `http://almalinux-t490.local:3001`
-- Login : `admin` / `rugby2026`
-- Dashboard importé : `grafana-dashboards/podman-containers.json`
+- URL : `http://<IP>:3000`
+- Login : `admin` / mot de passe défini dans le workflow `grafana_password`
+- Dashboard importé automatiquement : `grafana-dashboards/podman-containers.json`
 
 **Notes importantes sur les permissions :**
 - `prometheus-data/` doit appartenir à UID 65534 (nobody) → `podman unshare chown -R 65534:65534 ~/monitoring/prometheus-data`
@@ -489,49 +511,39 @@ Pour importer des vidéos directement depuis CVAT sans upload manuel :
 
 ## 9. Sécurité
 
-### Mesures en place
+> Détail complet des mesures → [section 6.7 Rôle security](#67-rôle-security--sécurité)
 
-| Couche | Outil | Configuration |
-|--------|-------|--------------|
-| Brute-force SSH | fail2ban | Ban 1h après 5 échecs |
-| Accès SSH | sshd_config | Clé uniquement, root interdit |
-| Mises à jour | security-update.timer | Chaque dimanche 3h |
-| Réseau | firewalld | Ports explicitement autorisés |
+### Accès réseau
 
-### Accès par nom de machine (mDNS)
+**VPS (IP publique) :**
+```
+ssh antoine@<IP>
+http://<IP>:8080   → CVAT
+http://<IP>:3000   → Grafana
+```
 
-Après provisioning, la machine est accessible par son **hostname** sans connaître son IP :
+**Machine locale (mDNS activé, is_vps=false) :**
+```
+ssh antoine@<hostname>.local
+http://<hostname>.local:8080
+http://<hostname>.local:3000
+```
 
-| Service | URL |
-|---------|-----|
-| SSH | `ssh antoine@almalinux-t490.local` |
-| CVAT | `http://almalinux-t490.local:8080` |
-| Grafana | `http://almalinux-t490.local:3001` |
-
-**Comment ça marche :** Avahi publie le hostname via mDNS (UDP 5353). Windows et macOS le résolvent nativement. Le hostname est celui de la machine (`hostname` dans le terminal).
-
-> Si le hostname de ta machine est différent : `hostname` dans le terminal pour le connaître.
+> mDNS (Avahi) est désactivé automatiquement si `is_vps=true`.
 
 ### Premier accès après provisioning
 
-Le provisioning désactive l'auth SSH par mot de passe. Pour se reconnecter :
+Le provisioning désactive l'auth SSH par mot de passe.
+→ Utiliser le workflow **Ajouter clé SSH Windows** avec `~/.ssh/id_ed25519.pub`
 
-1. Générer une clé sur Windows : `ssh-keygen -t ed25519 -f ~/.ssh/id_ed25519`
-2. **GitHub → Actions → Ajouter clé SSH Windows → Run workflow**
-3. Coller le contenu de `~/.ssh/id_ed25519.pub`
-4. Se connecter : `ssh antoine@almalinux-t490.local`
-
-### Commandes utiles
+### Commandes utiles sécurité
 
 ```bash
-# IPs bannies par fail2ban
-sudo fail2ban-client status sshd
-
-# Logs fail2ban
+sudo fail2ban-client status sshd          # IPs bannies
 sudo journalctl -u fail2ban --since "1h ago"
-
-# Dernières mises à jour de sécurité appliquées
-sudo journalctl -t security-update
+sudo journalctl -t security-update        # MAJ appliquées
+sudo ausearch -m avc -ts recent           # Refus SELinux
+getenforce                                # Vérifier SELinux
 ```
 
 ---
@@ -559,11 +571,12 @@ Grafana          → visualisation et alertes
 
 ### Importer le dashboard
 
-Depuis la machine :
+Le dashboard est importé automatiquement par l'auto-déploiement à chaque push.
+Pour forcer manuellement :
 ```bash
-curl -s -X POST http://admin:rugby2026@localhost:3001/api/dashboards/import \
+curl -s -X POST http://admin:<mot_de_passe>@localhost:3000/api/dashboards/import \
   -H "Content-Type: application/json" \
-  -d @/tmp/dashboard.json
+  -d @grafana-dashboards/podman-containers.json
 ```
 
 Le fichier `grafana-dashboards/podman-containers.json` du repo contient le dashboard complet avec 3 sections :
@@ -625,8 +638,8 @@ Ansible role: minio
 
 | Interface | URL |
 |-----------|-----|
-| Console web | `http://almalinux-t490.local:9001` |
-| API S3 | `http://almalinux-t490.local:9000` |
+| Console web | `http://<IP_ou_hostname>:9001` |
+| API S3 | `http://<IP_ou_hostname>:9000` |
 | Login | `minioadmin` / `minioadmin123` |
 
 ### Buckets créés automatiquement
@@ -708,7 +721,7 @@ Ansible role: mlflow
 
 | Interface | URL |
 |-----------|-----|
-| UI MLflow | `http://almalinux-t490.local:5000` |
+| UI MLflow | `http://<IP_ou_hostname>:5000` |
 
 ### Intégration dans le code d'entraînement
 
@@ -755,7 +768,7 @@ with mlflow.start_run(run_name="yolov8n-ep100-bs16"):
 
 ### Comparer des runs
 
-Depuis l'UI MLflow (`http://almalinux-t490.local:5000`) :
+Depuis l'UI MLflow (`http://<IP_ou_hostname>:5000`) :
 1. Sélectionner plusieurs runs
 2. **Compare** → graphique mAP par epoch, tableau comparatif
 3. Cliquer sur un run → télécharger le `best.pt`
@@ -828,7 +841,7 @@ systemctl --user restart node-exporter prometheus grafana podman-exporter \
 
 ### Runner hors ligne
 
-Relancer le workflow **Provision Machine** avec tag `runner`.
+Relancer le workflow **Provision Machine** — le rôle runner est rejoué automatiquement.
 
 ### Mot de passe CVAT oublié
 
@@ -871,7 +884,7 @@ flowchart LR
     D --> E["security\nfail2ban + SSH"]
     E --> F["monitoring\nPrometheus + Grafana"]
     F --> G["verify + cvat\n+ minio + mlflow"]
-    G --> H["CVAT :8080 | Grafana :3001\nMinIO :9001 | MLflow :5000\nSupervisés + Sécurisés"]
+    G --> H["CVAT :8080 | Grafana :3000\nMinIO :9001 | MLflow :5000\nSupervisés + Sécurisés"]
 ```
 
 **Temps total from scratch :** ~20-30 min

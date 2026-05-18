@@ -1,24 +1,26 @@
 # Rugby AI Bootstrap
 
-> Provisionnement automatisé d'une machine AlmaLinux pour l'analyse vidéo de rugby avec YOLOv8 + CVAT.
+> Provisionnement automatisé d'une machine Linux pour l'analyse vidéo de rugby avec YOLOv8 + CVAT.
+> Compatible AlmaLinux 9 et 10 — machine locale ou VPS.
 
 ---
 
-## Démarrage rapide
+## Par où commencer ?
 
-**Nouvelle machine ?** → Suis le [Guide Opérateur](GUIDE-OPERATEUR.md) (10 étapes)
-
-**Comprendre le projet ?** → Lis la [Documentation complète](DOCUMENTATION.md)
+| Je veux... | Doc à lire |
+|------------|-----------|
+| Installer la machine de zéro | [Guide Opérateur](GUIDE-OPERATEUR.md) |
+| Comprendre l'architecture technique | [Documentation](DOCUMENTATION.md) |
+| Comprendre les phases IA | [Roadmap IA](ROADMAP-IA.md) |
+| Rejoindre le projet pour annoter | [Guide Louis](LOUIS.md) |
 
 ---
 
-## Vue d'ensemble
+## Architecture en une ligne
 
 ```
-GitHub Actions ──► Runner (AlmaLinux) ──► Ansible ──► Podman + CVAT
+GitHub Actions → Runner (AlmaLinux) → Ansible → Podman + CVAT + Monitoring
 ```
-
-Un seul workflow suffit pour installer toute la stack : packages, Podman, YOLOv8, CVAT.
 
 ---
 
@@ -26,20 +28,9 @@ Un seul workflow suffit pour installer toute la stack : packages, Podman, YOLOv8
 
 | Workflow | Quand l'utiliser |
 |----------|-----------------|
-| **Provision Machine** | Installer / réinstaller une machine |
-| **Build & Push Images** | Modifier le code pipeline ou dashboard |
-| **Lint & Validate** | Automatique à chaque push |
-| **Reinstall Runner** | Runner hors service |
-
----
-
-## Machine actuelle
-
-| | |
-|---|---|
-| Machine | ThinkPad T490 |
-| OS | AlmaLinux 10.1 |
-| Runner | `almalinux-t490` |
-| CVAT | `http://<IP_MACHINE>:8080` |
-
-> L'IP est dynamique (DHCP). Voir le [Guide Opérateur](GUIDE-OPERATEUR.md#ip-dynamique) pour la trouver.
+| **Provision Machine** | Installer ou mettre à jour la machine |
+| **Pré-annoter une vidéo** | Générer les boîtes automatiques avant CVAT |
+| **Analyser une vidéo** | Lancer YOLOv8 tracking sur un match |
+| **Backup CVAT** | Sauvegarder les annotations |
+| **Auto-déploiement** | Déclenché automatiquement à chaque push |
+| **Reinstall Runner** | Réparer le runner si hors ligne |
