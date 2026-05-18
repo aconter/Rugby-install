@@ -1,15 +1,15 @@
 ---
 monitoring_prometheus_port: 9090
 monitoring_node_exporter_port: 9100
-monitoring_grafana_port: 3001
-monitoring_prometheus_retention: "90d"        # 3 mois d'historique en RAM/disque
-monitoring_prometheus_scrape_interval: "30s"  # Scrape lent = CPU protégé
+monitoring_grafana_port: 3000
+monitoring_prometheus_retention: "90d"
+monitoring_prometheus_scrape_interval: "30s"
 monitoring_data_dir: "{{ ansible_env.HOME }}/monitoring"
 
-# RAM allouée à Prometheus (Go)
-# Plus c'est haut, moins Prometheus écrit sur disque (moins de CPU compaction)
 monitoring_prometheus_memory_chunks: "500000"
-
-# Taille max des blocs TSDB (plus grand = moins de compactions = moins de CPU)
 monitoring_prometheus_min_block_duration: "2h"
 monitoring_prometheus_max_block_duration: "72h"
+
+# Mot de passe Grafana — à surcharger via --extra-vars ou secret GitHub
+# Ne jamais laisser la valeur par défaut en production
+monitoring_grafana_password: "changeme_grafana"

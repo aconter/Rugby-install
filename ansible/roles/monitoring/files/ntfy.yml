@@ -1,0 +1,21 @@
+# ntfy — serveur de push notifications auto-hébergé
+# Accessible sur :8888
+
+# Adresse d'écoute HTTP
+listen-http: ":8888"
+
+# Stockage du cache des messages (15 jours)
+cache-file: /var/lib/ntfy/cache.db
+cache-duration: "360h"
+
+# Pièces jointes (screenshots, etc.)
+attachment-cache-dir: /var/lib/ntfy/attachments
+
+# Accès ouvert sur réseau local (pas de compte requis)
+auth-default-access: "open"
+
+# Taille max d'un message
+message-size-limit: 4096
+
+# Topics autorisés (vide = tous autorisés)
+# visitor-subscription-limit: 30

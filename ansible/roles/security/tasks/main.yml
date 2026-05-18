@@ -189,6 +189,120 @@
   changed_when: false
   failed_when: false
 
+# ── Hardening OS ──────────────────────────────────────────────────────────────
+- name: Vérifier que SELinux est en mode enforcing
+  ansible.builtin.command: getenforce
+  register: _selinux_status
+  changed_when: false
+  failed_when: false
+
+- name: Activer SELinux enforcing
+  ansible.builtin.command: setenforce 1
+  become: true
+  when:
+    - _selinux_status.stdout is defined
+    - _selinux_status.stdout != "Enforcing"
+  failed_when: false
+
+- name: Configurer SELinux enforcing au boot
+  ansible.builtin.lineinfile:
+    path: /etc/selinux/config
+    regexp: '^SELINUX='
+    line: 'SELINUX=enforcing'
+  become: true
+  failed_when: false
+
+- name: Désactiver les core dumps
+  ansible.builtin.copy:
+    dest: /etc/security/limits.d/no-coredumps.conf
+    mode: "0644"
+    content: |
+      * hard core 0
+      * soft core 0
+  become: true
+
+- name: Désactiver les core dumps via sysctl
+  ansible.posix.sysctl:
+    name: kernel.core_pattern
+    value: "|/bin/false"
+    state: present
+    reload: true
+  become: true
+  failed_when: false
+
+- name: Désactiver les services inutiles sur VPS
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    enabled: false
+    state: stopped
+    scope: system
+  become: true
+  when: is_vps | default(false) | bool
+  failed_when: false
+  loop:
+    - bluetooth
+    - cups
+    - cups-browsed
+    - avahi-daemon
+    - rpcbind
+
+- name: Activer auditd (journalisation des événements système)
+  ansible.builtin.dnf:
+    name: audit
+    state: present
+  become: true
+
+- name: Démarrer et activer auditd
+  ansible.builtin.systemd:
+    name: auditd
+    enabled: true
+    state: started
+    scope: system
+  become: true
+  failed_when: false
+
+- name: Restreindre les permissions /tmp (noexec)
+  ansible.posix.mount:
+    path: /tmp
+    src: tmpfs
+    fstype: tmpfs
+    opts: "rw,nosuid,nodev,noexec,size=1G"
+    state: mounted
+  become: true
+  when: is_vps | default(false) | bool
+  failed_when: false
+
+- name: Durcir umask par défaut (027 au lieu de 022)
+  ansible.builtin.lineinfile:
+    path: /etc/profile
+    regexp: '^umask'
+    line: 'umask 027'
+  become: true
+  failed_when: false
+
+# ── Hardening Podman ───────────────────────────────────────────────────────────
+- name: Configurer les paramètres Podman sécurisés par défaut
+  ansible.builtin.copy:
+    dest: /etc/containers/containers.conf
+    mode: "0644"
+    content: |
+      [containers]
+      # Pas de nouveaux privilèges par défaut
+      no_hosts = true
+      default_ulimits = ["nofile=1024:1024"]
+
+      # Désactiver le setuid/setgid dans les containers
+      no_new_privileges = true
+
+      # Profil seccomp par défaut
+      seccomp_profile = "/usr/share/containers/seccomp.json"
+
+      [engine]
+      # Logs des events podman
+      events_logger = "journald"
+  become: true
+  failed_when: false
+
 # ── Résumé ─────────────────────────────────────────────────────────────────────
 - name: Résumé sécurité
   ansible.builtin.debug:
@@ -199,8 +313,11 @@
       - "  SSH        : root=non, mdp=non, maxRetry={{ security_ssh_max_auth_tries }}, grace={{ security_ssh_login_grace_time }}s"
       - "  fail2ban   : ban={{ security_fail2ban_bantime }}s après {{ security_fail2ban_maxretry }} tentatives"
       - "  Firewall   : zone=drop, ports ouverts={{ security_public_ports | join(', ') }}"
-      - "  Sysctl     : protection SYN flood, anti-spoofing, anti-redirect"
+      - "  Sysctl     : SYN flood, anti-spoofing, anti-redirect, no core dumps"
+      - "  SELinux    : {{ _selinux_status.stdout | default('inconnu') }}"
+      - "  auditd     : activé"
       - "  Auto-MAJ   : sécurité hebdomadaire (dimanche 03h)"
+      - "  Podman     : no-new-privileges, seccomp, events → journald"
       - "  Ports internes (Prometheus, MinIO...) : localhost uniquement"
       - "  Accès distant via SSH tunnel :"
       - "    ssh -L 9090:localhost:9090 user@<IP>  → Prometheus"

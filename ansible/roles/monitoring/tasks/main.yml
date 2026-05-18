@@ -53,6 +53,9 @@
       ExecStartPre=/bin/chmod 666 /run/user/{{ ansible_user_uid }}/podman/podman.sock
       ExecStart=podman run --rm --name podman-exporter \
         --net=host \
+        --security-opt no-new-privileges \
+        --cap-drop=ALL \
+        --memory=128m --pids-limit=50 \
         -v /run/user/{{ ansible_user_uid }}/podman/podman.sock:/run/podman/podman.sock:ro,z \
         -e CONTAINER_HOST=unix:///run/podman/podman.sock \
         quay.io/navidys/prometheus-podman-exporter:latest \
@@ -81,6 +84,10 @@
       ExecStart=podman run --rm --name node-exporter \
         --net=host \
         --pid=host \
+        --security-opt no-new-privileges \
+        --cap-drop=ALL \
+        --cap-add=SYS_TIME \
+        --memory=128m --pids-limit=50 \
         -v /:/host:ro,rslave \
         -v /run/systemd:/run/systemd:ro,z \
         -v /run/dbus/system_bus_socket:/run/dbus/system_bus_socket:ro,z \
@@ -110,6 +117,10 @@
       Type=simple
       ExecStart=podman run --rm --name blackbox-exporter \
         --net=host \
+        --security-opt no-new-privileges \
+        --cap-drop=ALL \
+        --cap-add=NET_RAW \
+        --memory=64m --pids-limit=50 \
         -v {{ monitoring_data_dir }}/config/blackbox.yml:/config/blackbox.yml:ro,z \
         docker.io/prom/blackbox-exporter:latest \
         --config.file=/config/blackbox.yml \
@@ -165,6 +176,9 @@
       Type=simple
       ExecStart=podman run --rm --name prometheus \
         --net=host \
+        --security-opt no-new-privileges \
+        --cap-drop=ALL \
+        --memory=512m --pids-limit=100 \
         -v {{ monitoring_data_dir }}/config/prometheus.yml:/etc/prometheus/prometheus.yml:ro,z \
         -v {{ monitoring_data_dir }}/config/rules:/etc/prometheus/rules:ro,z \
         -v {{ monitoring_data_dir }}/prometheus-data:/prometheus:z \
@@ -200,16 +214,21 @@
       Type=simple
       ExecStart=podman run --rm --name grafana \
         --net=host \
+        --security-opt no-new-privileges \
+        --memory=512m --pids-limit=200 \
         -v {{ monitoring_data_dir }}/grafana-data:/var/lib/grafana:z \
         -e GF_SERVER_HTTP_PORT={{ monitoring_grafana_port }} \
-        -e GF_AUTH_ANONYMOUS_ENABLED=true \
-        -e GF_AUTH_ANONYMOUS_ORG_ROLE=Viewer \
+        -e GF_AUTH_ANONYMOUS_ENABLED=false \
+        -e GF_AUTH_BASIC_ENABLED=true \
         -e GF_USERS_ALLOW_SIGN_UP=false \
-        -e GF_SECURITY_ADMIN_PASSWORD=rugby2026 \
+        -e GF_SECURITY_ADMIN_USER=admin \
+        -e GF_SECURITY_ADMIN_PASSWORD={{ monitoring_grafana_password }} \
+        -e GF_SECURITY_DISABLE_GRAVATAR=true \
+        -e GF_SECURITY_COOKIE_SECURE=false \
+        -e GF_SNAPSHOTS_EXTERNAL_ENABLED=false \
         -e GF_DATABASE_WAL=true \
         -e GF_DATAPROXY_TIMEOUT=300 \
         -e GF_DATAPROXY_KEEP_ALIVE_SECONDS=300 \
-        -e GF_RENDERING_CONCURRENT_RENDER_LIMIT=8 \
         docker.io/grafana/grafana:latest
       ExecStop=podman stop grafana || true
       Restart=on-failure
@@ -252,6 +271,6 @@
       - "  Fail2ban Exporter: :9191  (sécurité)"
       - "  Prometheus        : :{{ monitoring_prometheus_port }}"
       - "  Grafana           : http://{{ ansible_default_ipv4.address }}:{{ monitoring_grafana_port }}"
-      - "  Login Grafana     : admin / rugby2026"
+      - "  Login Grafana     : admin / {{ monitoring_grafana_password }}"
       - "  Alertes actives   : disque, RAM, CPU, CVAT, Runner, SSH, fail2ban"
       - "════════════════════════════════════════════════"

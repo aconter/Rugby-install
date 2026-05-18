@@ -1,0 +1,37 @@
+global:
+  resolve_timeout: 5m
+
+# Routage : toutes les alertes vers ntfy
+route:
+  group_by: ['alertname', 'severity']
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+  receiver: ntfy
+
+  # Alertes critiques : répétées toutes les heures
+  routes:
+    - matchers:
+        - severity="critical"
+      repeat_interval: 1h
+      receiver: ntfy
+
+receivers:
+  - name: ntfy
+    webhook_configs:
+      - url: 'http://localhost:8888/rugby-alerts'
+        send_resolved: true
+        http_config:
+          headers:
+            Title: "Rugby AI — Alerte"
+            Priority: "high"
+            Tags: "warning"
+
+# Inhibitions : évite les doublons critique + warning pour la même alerte
+inhibit_rules:
+  - source_matchers:
+      - severity="critical"
+    target_matchers:
+      - severity="warning"
+    equal:
+      - alertname

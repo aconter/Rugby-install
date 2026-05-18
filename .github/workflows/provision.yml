@@ -3,6 +3,11 @@ name: Provision Machine
 on:
   workflow_dispatch:
     inputs:
+      grafana_password:
+        description: 'Mot de passe admin Grafana (défaut: changeme_grafana)'
+        required: false
+        default: ''
+        type: string
       install_cvat:
         description: 'Installer CVAT (outil annotation vidéo)'
         required: false
@@ -94,6 +99,7 @@ jobs:
             --extra-vars "target_hosts=local" \
             --extra-vars "script_dir=${{ github.workspace }}" \
             --extra-vars "@/tmp/ansible_ssh_vars.json" \
+            ${{ inputs.grafana_password != '' && format('--extra-vars monitoring_grafana_password={0}', inputs.grafana_password) || '' }} \
             --extra-vars "install_cvat=${{ inputs.install_cvat }}" \
             --extra-vars "install_minio=${{ inputs.install_minio }}" \
             --extra-vars "install_mlflow=${{ inputs.install_mlflow }}" \
