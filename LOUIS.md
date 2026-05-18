@@ -2,78 +2,135 @@
 
 Bienvenue sur le projet. Ce guide explique tout ce que tu dois savoir pour contribuer,
 de l'annotation des vidéos jusqu'aux statistiques finales.
+Lis-le une fois en entier avant de commencer.
 
 ---
 
 ## C'est quoi le projet ?
 
-On entraîne une IA pour analyser des matchs de rugby :
-- Détecter automatiquement les joueurs des deux équipes
-- Détecter le ballon
-- Suivre chaque joueur sur toute la durée du match
-- Produire des stats : heatmaps, distances, possession
+On entraîne une IA pour analyser des matchs de rugby automatiquement :
+
+```
+Vidéo du match
+      ↓
+IA détecte les joueurs (équipe 1, équipe 2, arbitres) + le ballon
+      ↓
+IA suit chaque joueur sur toute la durée du match (tracking)
+      ↓
+Stats : heatmaps, distances parcourues, possession, phases de jeu
+```
+
+**Pourquoi ça n'existe pas déjà ?** Les modèles génériques (YOLO entraîné sur
+Internet) détectent des "personnes" mais ne savent pas distinguer les deux équipes.
+On doit entraîner notre propre modèle sur nos vidéos de rugby.
+
+---
+
+## Vue d'ensemble des 6 phases
+
+```
+Phase 1 → Phase 2 → Phase 3 → Phase 4 → Phase 5 → Phase 6
+Annoter   Entraîner  Ballon    Re-ID     Stats     Numéros
+300 imgs  équipes    100 imgs  IDs fix   Heatmaps  maillots
+```
+
+**Règle absolue : ne pas passer à la phase suivante avant d'avoir validé la précédente.**
+Chaque phase dépend de la qualité de la précédente.
 
 ---
 
 ## Accès aux outils
 
+Demande à Antoine :
+- L'IP du serveur
+- Le mot de passe CVAT
+- L'accès au repo GitHub
+
 | Outil | URL | À quoi ça sert |
 |-------|-----|----------------|
-| **CVAT** | `http://<IP>:8080` | Annoter les vidéos |
-| **Grafana** | `http://<IP>:3000` | Surveiller la machine |
-| **GitHub Actions** | github.com/aconter/Rugby-install/actions | Lancer les workflows |
-
-> Demande l'IP du serveur + les mots de passe à Antoine.
+| **CVAT** | `http://<IP>:8080` | Annoter les vidéos manuellement |
+| **Grafana** | `http://<IP>:3000` | Surveiller l'état de la machine |
+| **GitHub Actions** | github.com/aconter/Rugby-install/actions | Lancer les traitements automatiques |
 
 ---
 
-## Les 5 phases du projet
+## Phase 1 — Annotation des équipes ← ON EST LÀ
 
-```
-Phase 1 → Phase 2 → Phase 3 → Phase 4 → Phase 5
-Annoter   Entraîner  Ballon    Re-ID     Stats
-300 imgs  équipes    100 imgs  IDs fix   Heatmaps
-```
+### Objectif
+Créer un dataset d'entraînement : 300 frames où chaque joueur visible
+est annoté avec son équipe. C'est ce dataset qui va "apprendre" à l'IA.
 
-Ne pas passer à la phase suivante avant d'avoir validé la précédente.
+**Sans bonnes annotations → mauvais modèle. C'est la phase la plus importante.**
 
 ---
 
-## Phase 1 — Annotation (ON EST LÀ)
+### Étape 1 — Pré-annotation automatique (déjà fait par Antoine)
 
-**Objectif :** apprendre à l'IA à reconnaître les deux équipes.
+On utilise un modèle YOLOv8 générique pour pré-remplir les boîtes automatiquement.
+Ça évite de dessiner chaque boîte à la main — on ne fait que corriger.
 
-### Étape 1 — Pré-annoter automatiquement
-
-GitHub Actions → **Pré-annoter une vidéo** → remplir :
+GitHub Actions → **Pré-annoter une vidéo** :
 ```
 video      : MARMANDE-NANTES_5fps.mp4
-step       : 10
-confidence : 0.35
-model      : yolov8n.pt
+step       : 10          ← 1 frame sur 10 sera annotée
+confidence : 0.35        ← seuil de détection
+model      : yolov8n.pt  ← modèle générique
 ```
-→ Génère un fichier JSON avec des boîtes détectées automatiquement.
+
+→ Produit un fichier `MARMANDE-NANTES_5fps_cvat.json` sur le serveur.
+
+---
 
 ### Étape 2 — Importer dans CVAT
 
 ```
-Task → Actions → Upload annotations → COCO 1.0 → sélectionner le .json
+1. Aller sur http://<IP>:8080
+2. Ouvrir le projet "Rugby IA"
+3. Ouvrir le task "07/05"
+4. Cliquer sur Actions (en haut à droite)
+5. Upload annotations → COCO 1.0
+6. Sélectionner le fichier _cvat.json
 ```
+
+Les boîtes apparaissent automatiquement sur toutes les frames détectées.
+Toutes les boîtes sont en `player_team1` par défaut — c'est normal, c'est à corriger.
+
+---
 
 ### Étape 3 — Corriger les annotations dans CVAT
 
-Ouvre le Job dans CVAT. Tu vas voir des boîtes vertes sur les joueurs.
-Tu dois juste corriger les labels :
+**Ouvre le Job #4** en cliquant dessus.
 
-| Ce que tu vois | Ce que tu fais |
-|----------------|---------------|
-| Joueur équipe domicile (blanc) | Laisser `player_team1` |
-| Joueur équipe adverse (rouge) | Changer en `player_team2` |
-| Arbitre (noir) | Changer en `referee` |
-| Spectateur, panneau pub | Supprimer la boîte |
-| Joueur manqué par l'IA | Dessiner une boîte manuellement |
+#### Navigation dans les frames
 
-### Raccourcis CVAT essentiels
+Active d'abord le filtre pour ne voir que les frames annotées :
+→ En bas de l'éditeur, cherche l'icône filtre → **"Show only annotated frames"**
+→ Sinon navigue avec `F` (suivant) et `D` (précédent)
+
+#### Ce que tu dois faire sur chaque frame
+
+Tu vois des boîtes de couleur autour des joueurs. Pour chaque boîte :
+
+| Ce que tu vois | Ce que tu fais | Comment |
+|----------------|---------------|---------|
+| Joueur équipe domicile | Laisser `player_team1` | Rien à faire |
+| Joueur équipe adverse | Changer en `player_team2` | Clic sur boîte → changer label à droite |
+| Arbitre (maillot noir) | Changer en `referee` | Clic sur boîte → changer label à droite |
+| Spectateur, ramasseur | Supprimer la boîte | Clic sur boîte → `Del` |
+| Panneau publicitaire | Supprimer la boîte | Clic sur boîte → `Del` |
+| Joueur visible mais pas de boîte | Dessiner une boîte | `N` → dessiner rectangle → choisir label |
+
+#### Comment changer un label rapidement
+
+```
+1. Clique sur la boîte du joueur adverse
+2. Dans le panneau de droite → champ "Label"
+3. Clique sur le menu déroulant → sélectionne player_team2
+   (ou referee si c'est un arbitre)
+4. Ctrl+S pour sauvegarder
+```
+
+#### Raccourcis clavier essentiels
 
 | Touche | Action |
 |--------|--------|
@@ -81,128 +138,330 @@ Tu dois juste corriger les labels :
 | `D` | Frame précédente |
 | `N` | Dessiner une nouvelle boîte |
 | `Del` | Supprimer la boîte sélectionnée |
-| `Ctrl+S` | Sauvegarder |
+| `Ctrl+S` | Sauvegarder (faire souvent !) |
+| `O` | Marquer objet comme "outside" (hors cadre) |
+| `Ctrl+Z` | Annuler la dernière action |
+| `Esc` | Désélectionner / annuler le dessin en cours |
 
-### Règles importantes
+---
 
-- Annoter **tous** les joueurs visibles — pas seulement certains
-- Boîte serrée autour du corps (pas trop large)
-- Joueur flou mais équipe identifiable → annoter quand même
-- Joueur flou, équipe impossible à identifier → ignorer la frame
-- Éviter les frames de mêlée serrée (trop de joueurs collés)
-- Privilégier les phases de jeu ouvert
+### Règles d'annotation à respecter
 
-### Objectif
+**Règle 1 — Annoter TOUS les joueurs visibles**
+Ne pas annoter que l'équipe adverse. Sur chaque frame, TOUS les joueurs
+visibles doivent avoir une boîte, quelle que soit leur équipe.
 
-**300 frames annotées** avec `player_team1` ET `player_team2` présents.
+**Règle 2 — Boîte serrée**
+```
+✅ Correct : boîte qui colle au corps du joueur
+❌ Incorrect : boîte trop grande avec du vide autour
+❌ Incorrect : boîte qui coupe les pieds ou la tête
+```
+
+**Règle 3 — Joueur flou**
+```
+Flou mais équipe identifiable (couleur maillot visible) → annoter ✅
+Flou ET équipe impossible à identifier → ignorer cette frame ❌
+```
+
+**Règle 4 — Frames à éviter**
+```
+❌ Coups d'envoi (joueurs trop regroupés)
+❌ Mêlées serrées (impossible de séparer les joueurs)
+❌ Regroupements de plus de 6 joueurs collés
+✅ Jeu ouvert, joueurs espacés
+✅ Phases d'attaque / défense alignée
+✅ Courses en terrain ouvert
+```
+
+**Règle 5 — Sauvegarder souvent**
+`Ctrl+S` toutes les 5-10 frames. CVAT ne sauvegarde pas automatiquement.
+
+---
+
+### Objectif Phase 1
+
+| Quantité | Résultat |
+|----------|----------|
+| 100 frames | Modèle fonctionnel mais imprécis |
+| **300 frames** | ✅ Cible — détection fiable |
+| 600+ frames | Modèle robuste toutes conditions |
+
+**Chaque frame prend ~1-2 minutes.** 300 frames = environ 5-10h de travail au total
+(à faire en plusieurs sessions avec Antoine).
+
+**Répartition suggérée :**
+- Antoine : frames 0 → 150
+- Louis : frames 150 → 300
+
+---
+
+### Critères pour passer à la Phase 2
+
+- [ ] 300 frames annotées et sauvegardées dans CVAT
+- [ ] Chaque frame a `player_team1` ET `player_team2` présents
+- [ ] Environ 50% de frames où chaque équipe est en attaque
+- [ ] Export CVAT réalisé (format YOLO 1.1)
 
 ---
 
 ## Phase 2 — Entraînement détection des équipes
 
-**Objectif :** entraîner YOLOv8 sur le dataset annoté.
+### Objectif
+Fine-tuner YOLOv8 sur notre dataset pour qu'il distingue automatiquement
+les deux équipes et les arbitres — à la place du modèle générique.
 
 ### Étape 1 — Exporter depuis CVAT
 
 ```
-Task → Actions → Export task dataset
+Task "07/05" → Actions → Export task dataset
 Format : YOLO 1.1
-❌ Save images (décocher — trop lourd)
-→ Télécharger le .zip
+❌ Save images  ← DÉCOCHER (sinon 80Go de données)
+Custom name : task_5_07-05
+→ OK → télécharger le .zip quand c'est prêt
 ```
 
-### Étape 2 — Lancer l'entraînement
+### Étape 2 — Envoyer le zip sur le serveur
 
-GitHub Actions → **Train** (workflow à créer) :
+```powershell
+# Depuis PowerShell Windows :
+scp C:\Users\<toi>\Downloads\task_5_07-05.zip user@<IP>:~/rugby-ai/data/datasets/
+```
+
+### Étape 3 — Lancer l'entraînement
+
+GitHub Actions → **Train** :
 ```
 dataset : match1
-epochs  : 100
+epochs  : 100       ← nombre de passages sur le dataset
 model   : yolov8n.pt
 ```
 
-Durée : **2-3h sur CPU** (lancer la nuit).
+Durée estimée : **2-3h sur CPU** — lancer le soir, résultats le matin.
+
+### Étape 4 — Vérifier les métriques
+
+Après l'entraînement, vérifier dans les logs :
+
+| Métrique | Objectif |
+|----------|----------|
+| mAP50 | > 0.70 |
+| Precision | > 0.75 |
+| Recall | > 0.70 |
+
+Si les métriques ne sont pas atteintes : annoter 50-100 frames
+supplémentaires et relancer l'entraînement.
 
 ### Critères pour passer à la Phase 3
 
-- mAP50 > 0.70
-- Les deux équipes sont bien distinguées visuellement
-- Modèle `rugby_v1_best.pt` sauvegardé
+- [ ] mAP50 > 0.70 sur le set de validation
+- [ ] Les deux équipes sont visuellement bien séparées
+- [ ] Le modèle `rugby_v1_best.pt` est sauvegardé
 
 ---
 
 ## Phase 3 — Détection du ballon
 
-**Objectif :** ajouter la détection du ballon oval.
+### Objectif
+Ajouter la détection du ballon oval rugby au modèle existant.
 
-Le ballon rugby est oval — aucun modèle générique ne le détecte bien.
-Il faut l'annoter manuellement sur 100-150 frames.
+### Pourquoi c'est plus dur que les joueurs
 
-### Règles annotation ballon
+Le ballon rugby est oval (pas rond comme dans COCO) et souvent :
+- Très petit dans l'image (30×20 pixels)
+- Flou quand botté
+- Caché derrière les joueurs
+
+→ Aucun modèle générique ne le détecte bien. Il faut l'annoter manuellement.
+
+### Comment annoter le ballon dans CVAT
+
+```
+1. Dans l'éditeur CVAT, choisir le mode "Rectangle" (pas Track)
+2. Dessiner une boîte très serrée autour du ballon
+3. Label : ball
+4. Ctrl+S pour sauvegarder
+```
 
 | Situation | Action |
 |-----------|--------|
-| Ballon tenu à la main | Annoter ✅ |
-| Ballon au sol visible | Annoter ✅ |
+| Ballon tenu à la main, bien visible | Annoter ✅ |
+| Ballon au sol, visible | Annoter ✅ |
 | Ballon en l'air, net | Annoter ✅ |
-| Ballon flou ou caché | Ignorer ❌ |
+| Ballon flou (botté) | Ignorer ❌ |
+| Ballon caché derrière un joueur | Ignorer ❌ |
 
-- Label : `ball`
-- Mode Rectangle (pas Track)
-- Boîte très serrée autour du ballon
+**Objectif : 100-150 frames avec ballon visible.**
 
 ### Critères pour passer à la Phase 4
 
-- mAP50 ballon > 0.55
-- Pas de régression sur la détection joueurs
+- [ ] mAP50 ballon > 0.55
+- [ ] Taux de détection > 60% sur les frames où le ballon est visible
+- [ ] Pas de régression sur la détection joueurs (mAP50 > 0.70)
 
 ---
 
 ## Phase 4 — Re-identification des joueurs
 
-**Objectif :** qu'un joueur garde le même ID même s'il sort du champ.
+### Objectif
+Qu'un joueur garde le même ID même s'il sort du champ et revient.
 
-Sans cette phase : un joueur qui sort du cadre = nouvel ID à la rentrée.
-Avec cette phase : le maillot permet de retrouver le même joueur.
+### Le problème actuel
 
-⚠️ **Nécessite un GPU** — on utilisera Vast.ai pour cette phase.
+```
+Avec ByteTrack (actuel) :
+  Joueur n°10 visible → ID = 7
+  Sort du cadre 10 secondes
+  Revient → ID = 23  ← nouveau ID, le tracker l'a oublié
+
+Avec StrongSORT (Phase 4) :
+  Joueur n°10 visible → ID = 7
+  Sort du cadre 10 secondes
+  Revient → ID = 7  ← même joueur reconnu grâce au maillot
+```
+
+### Pourquoi c'est important
+
+Sans re-ID, les stats de Phase 5 sont faussées :
+- Distance parcourue fragmentée (un joueur = plusieurs IDs)
+- Heatmap en morceaux
+- Possession incohérente
+
+### Ce que ça implique
+
+⚠️ **Nécessite un GPU** — on utilisera Vast.ai (~0.20€/h) pour cette phase.
+L'entraînement prend ~3h avec GPU (vs 23h+ sur CPU).
 
 ### Critères pour passer à la Phase 5
 
-- Taux de re-identification > 70%
-- Pas plus de 20% d'IDs dupliqués sur un match
+- [ ] Taux de re-identification > 70% sur une séquence test
+- [ ] Pas plus de 20% d'IDs dupliqués sur un match complet
 
 ---
 
-## Phase 5 — Statistiques
+## Phase 5 — Statistiques et analyse tactique
 
-**Objectif :** produire des stats utiles pour l'analyse tactique.
+### Objectif
+Exploiter toutes les données de tracking pour produire des stats utiles.
 
-- Heatmaps de position par joueur / équipe
-- Distance parcourue par joueur
-- Temps de possession équipe 1 vs équipe 2
-- Détection des phases de jeu (mêlée, touche, jeu courant)
+### Ce qu'on peut produire
+
+**Heatmaps de position**
+```
+→ Zones d'occupation par joueur et par équipe
+→ Côtés préférés d'attaque (gauche/droite/centre)
+→ Zones de récupération de balle
+```
+
+**Distances parcourues**
+```
+→ Distance totale par joueur sur le match
+→ Détection des sprints
+→ Comparaison entre les deux mi-temps
+```
+
+**Temps de possession**
+```
+→ Ratio possession équipe 1 vs équipe 2
+→ Zones de conquête (où on récupère le ballon)
+```
+
+**Phases de jeu**
+```
+→ Détection automatique : mêlée / touche / jeu courant / jeu au pied
+→ Durée moyenne de chaque phase
+```
+
+### Critères de succès
+
+- [ ] Heatmap lisible pour un match complet
+- [ ] Distance parcourue estimée par joueur (±15%)
+- [ ] Tableau de possession par mi-temps
 
 ---
 
-## GitHub Actions — Les workflows disponibles
+## Phase 6 — Reconnaissance des numéros de maillot
+
+### Objectif
+Associer chaque ID de tracking au vrai numéro de maillot du joueur.
+
+### Solution immédiate — Mapping manuel (15-30 min par match)
+
+```
+1. Trouver une frame claire au coup d'envoi
+2. Noter quel ID correspond à quel numéro
+3. Créer le fichier players.json :
+```
+
+```json
+{
+  "team1": { "3": 10, "7": 4, "12": 15 },
+  "team2": { "5": 9,  "8": 1, "11": 7  }
+}
+```
+
+### Solution automatique (plus tard)
+
+OCR (lecture automatique des numéros) sur les crops de joueurs,
+avec vote sur 30 frames pour fiabilité.
+→ Précision cible : >80% sur frames nettes.
+
+---
+
+## GitHub Actions — Tous les workflows
 
 | Workflow | À quoi ça sert | Quand l'utiliser |
 |----------|---------------|-----------------|
-| **Pré-annoter une vidéo** | Détecte joueurs automatiquement | Avant chaque session CVAT |
-| **Provision Machine** | Installe/met à jour le serveur | Première install ou maj |
-| **Auto-déploiement** | Se déclenche à chaque push git | Automatique |
-| **Backup CVAT** | Sauvegarde les annotations | Régulièrement |
+| **Pré-annoter une vidéo** | Détecte joueurs auto avec YOLOv8 | Avant chaque nouvelle vidéo CVAT |
+| **Provision Machine** | Installe/met à jour le serveur | Première install ou mise à jour |
+| **Auto-déploiement** | Vérifie et répare les services | Automatique à chaque push git |
+| **Backup CVAT** | Sauvegarde toutes les annotations | Manuellement chaque semaine |
+
+### Comment lancer un workflow
+
+```
+1. github.com/aconter/Rugby-install
+2. Onglet "Actions"
+3. Choisir le workflow dans la liste à gauche
+4. Bouton "Run workflow" à droite
+5. Remplir les paramètres et cliquer "Run workflow"
+```
 
 ---
 
-## Résumé — Par où commencer
+## Par où commencer — Checklist Louis
 
-1. Demande l'accès au repo GitHub à Antoine
-2. Ouvre CVAT sur `http://<IP>:8080`
-3. Ouvre le Job existant (Job #4)
-4. Active "Only annotated frames" pour ne voir que les frames à corriger
-5. Corrige les labels (team1 → team2, arbitres, faux positifs)
-6. `Ctrl+S` régulièrement pour sauvegarder
-7. Objectif : **300 frames** au total avec Antoine
+```
+[ ] 1. Demander à Antoine : IP serveur + mot de passe CVAT + accès GitHub repo
+[ ] 2. Ouvrir CVAT : http://<IP>:8080 → se connecter
+[ ] 3. Aller dans Projet "Rugby IA" → Task "07/05" → Job #4
+[ ] 4. Activer "Only annotated frames" (filtre en bas)
+[ ] 5. Sur chaque frame : changer team1→team2 pour l'équipe adverse
+[ ] 6. Changer team1→referee pour les arbitres
+[ ] 7. Supprimer les faux positifs (spectateurs, panneaux)
+[ ] 8. Ctrl+S toutes les 5-10 frames
+[ ] 9. Objectif : couvrir les frames 150 → 300 (Antoine fait 0 → 150)
+```
+
+---
+
+## Questions fréquentes
+
+**Q : Je ne suis pas sûr de quelle équipe c'est, je fais quoi ?**
+→ Regarde la couleur du maillot. Si vraiment impossible à identifier (trop flou, joueur de dos en mêlée), ignore la frame et passe à la suivante.
+
+**Q : L'IA a mis une boîte sur un spectateur, je dois la corriger ?**
+→ Oui, supprime la boîte. Les faux positifs perturbent l'entraînement.
+
+**Q : Il manque plein de joueurs sur la frame, je les dessine tous ?**
+→ Si tu as le temps, oui. Si c'est une mêlée serrée avec 10 joueurs collés, passe à la frame suivante — ce type de frame n'apporte pas grand chose.
+
+**Q : J'ai fait une erreur, comment annuler ?**
+→ `Ctrl+Z` annule la dernière action. Fonctionne plusieurs fois de suite.
+
+**Q : CVAT ne répond plus / page blanche ?**
+→ Rafraîchir la page (`F5`). Si ça persiste, contacter Antoine — un service est peut-être tombé.
+
+---
 
 **Questions ?** → Antoine
