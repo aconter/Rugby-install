@@ -1,0 +1,116 @@
+name: 🎯 Run d'entraînement
+description: Logger un run d'entraînement — modèle, dataset, métriques, coût
+labels: ["training"]
+body:
+  - type: dropdown
+    id: phase
+    attributes:
+      label: Phase
+      options:
+        - "Phase 2 — Détection équipes"
+        - "Phase 3 — Détection ballon"
+        - "Phase 4 — Re-ID StrongSORT"
+        - "Phase 5 — OCR numéros maillot"
+    validations:
+      required: true
+
+  - type: input
+    id: model_base
+    attributes:
+      label: Modèle de base
+      placeholder: yolov8n.pt
+    validations:
+      required: true
+
+  - type: input
+    id: dataset
+    attributes:
+      label: Dataset utilisé
+      placeholder: "match1 — 300 frames annotées"
+    validations:
+      required: true
+
+  - type: input
+    id: epochs
+    attributes:
+      label: Epochs
+      placeholder: "100"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: hardware
+    attributes:
+      label: Hardware utilisé
+      options:
+        - CPU Hetzner CPX31
+        - GPU Vast.ai RTX 3080
+        - GPU Vast.ai RTX 3090
+        - GPU Vast.ai RTX 4090
+        - Machine locale
+    validations:
+      required: true
+
+  - type: input
+    id: duration
+    attributes:
+      label: Durée
+      placeholder: "15 min"
+    validations:
+      required: true
+
+  - type: input
+    id: cost
+    attributes:
+      label: Coût (si GPU Vast.ai)
+      placeholder: "0.05€"
+
+  - type: input
+    id: map50
+    attributes:
+      label: mAP50 (résultat final)
+      placeholder: "0.73"
+
+  - type: input
+    id: map5095
+    attributes:
+      label: mAP50-95 (résultat final)
+      placeholder: "0.48"
+
+  - type: input
+    id: precision
+    attributes:
+      label: Precision
+      placeholder: "0.81"
+
+  - type: input
+    id: recall
+    attributes:
+      label: Recall
+      placeholder: "0.76"
+
+  - type: dropdown
+    id: verdict
+    attributes:
+      label: Verdict
+      options:
+        - "✅ Validé — passage à la phase suivante"
+        - "⚠️ Acceptable — peut mieux faire"
+        - "❌ Insuffisant — à refaire"
+    validations:
+      required: true
+
+  - type: input
+    id: model_path
+    attributes:
+      label: Chemin du modèle sauvegardé
+      placeholder: "~/rugby-ai/models/rugby_v2_best.pt"
+
+  - type: textarea
+    id: notes
+    attributes:
+      label: Observations
+      placeholder: |
+        - Points d'amélioration identifiés
+        - Problèmes rencontrés pendant l'entraînement
+        - Comparaison avec le run précédent

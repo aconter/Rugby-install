@@ -1,0 +1,52 @@
+name: 🐛 Bug
+description: Signaler un problème dans le pipeline
+labels: ["bug"]
+body:
+  - type: dropdown
+    id: phase
+    attributes:
+      label: Phase / composant concerné
+      options:
+        - Phase 1 — Annotation CVAT
+        - Phase 2 — Entraînement équipes
+        - Phase 3 — Entraînement ballon
+        - Phase 4 — Re-ID StrongSORT
+        - Phase 5 — Numéros de maillot
+        - Phase 6 — Stats et heatmaps
+        - Infrastructure (Ansible, Podman, runner)
+        - Monitoring (Grafana, Prometheus)
+        - Workflow GitHub Actions
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: Description du problème
+      placeholder: Qu'est-ce qui ne fonctionne pas ?
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Étapes pour reproduire
+      placeholder: |
+        1. Lancer le workflow X avec ces paramètres
+        2. Attendre la step Y
+        3. L'erreur apparaît
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Comportement attendu
+      placeholder: Ce qui devrait se passer normalement
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs / message d'erreur
+      render: shell
+      placeholder: Coller ici la sortie du terminal ou du workflow GitHub Actions

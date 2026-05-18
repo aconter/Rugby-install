@@ -1,0 +1,65 @@
+name: 📋 Tâche annotation
+description: Créer une tâche d'annotation CVAT pour Louis (ou Antoine)
+labels: ["annotation"]
+body:
+  - type: dropdown
+    id: type
+    attributes:
+      label: Type d'annotation
+      options:
+        - "Phase 1 — Joueurs (player_team1 / player_team2 / referee)"
+        - "Phase 3 — Ballon (ball)"
+        - "Phase 5 — Crops de maillots (numéros 1 à 15)"
+    validations:
+      required: true
+
+  - type: input
+    id: video
+    attributes:
+      label: Vidéo concernée
+      placeholder: MARMANDE-NANTES_5fps.mp4
+    validations:
+      required: true
+
+  - type: input
+    id: frames
+    attributes:
+      label: Plage de frames à traiter
+      placeholder: "frames 150 → 300 (Job #4)"
+    validations:
+      required: true
+
+  - type: input
+    id: target
+    attributes:
+      label: Nombre de frames à annoter
+      placeholder: "150 frames"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: assignee
+    attributes:
+      label: Assigné à
+      options:
+        - Antoine
+        - Louis
+        - Les deux (partage 50/50)
+    validations:
+      required: true
+
+  - type: input
+    id: deadline
+    attributes:
+      label: Deadline souhaitée
+      placeholder: "25/05/2026"
+
+  - type: textarea
+    id: instructions
+    attributes:
+      label: Instructions spécifiques
+      placeholder: |
+        Points d'attention pour cette session :
+        - Bien distinguer maillot rouge (team1) vs blanc (team2)
+        - Ignorer les spectateurs en arrière-plan
+        - ...

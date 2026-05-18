@@ -1,0 +1,56 @@
+name: ✨ Feature / Amélioration
+description: Proposer une nouvelle fonctionnalité ou amélioration
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: phase
+    attributes:
+      label: Phase / composant concerné
+      options:
+        - Phase 1 — Annotation
+        - Phase 2 — Entraînement équipes
+        - Phase 3 — Ballon
+        - Phase 4 — Re-ID
+        - Phase 5 — Numéros maillot
+        - Phase 6 — Stats et heatmaps
+        - Infrastructure (Ansible, Podman, CI/CD)
+        - Produit / rapport coach
+        - Business / modèle commercial
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: Description de la fonctionnalité
+      placeholder: Qu'est-ce qu'on veut ajouter ou améliorer ?
+    validations:
+      required: true
+
+  - type: textarea
+    id: value
+    attributes:
+      label: Valeur pour le produit
+      placeholder: |
+        Pourquoi c'est important ?
+        Qu'est-ce que ça apporte aux clubs clients ?
+    validations:
+      required: true
+
+  - type: dropdown
+    id: priority
+    attributes:
+      label: Priorité
+      options:
+        - "🔴 Critique — bloque la vente ou le pipeline"
+        - "🟠 Haute — améliore significativement le produit"
+        - "🟡 Moyenne — nice to have"
+        - "🟢 Basse — idée pour plus tard"
+    validations:
+      required: true
+
+  - type: textarea
+    id: implementation
+    attributes:
+      label: Idées d'implémentation (optionnel)
+      placeholder: Comment on pourrait techniquement le faire ?

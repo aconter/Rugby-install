@@ -9,6 +9,7 @@
 
 | Je veux... | Doc à lire |
 |------------|-----------|
+| Voir l'état du projet et les tâches en cours | [Gestion de projet](PROJET.md) |
 | Installer la machine de zéro | [Guide Opérateur](GUIDE-OPERATEUR.md) |
 | Comprendre l'architecture technique | [Documentation](DOCUMENTATION.md) |
 | Comprendre les phases IA | [Roadmap IA](ROADMAP-IA.md) |

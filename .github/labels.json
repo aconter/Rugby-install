@@ -1,0 +1,22 @@
+[
+  { "name": "bug",        "color": "d73a4a", "description": "Quelque chose ne fonctionne pas" },
+  { "name": "annotation", "color": "0075ca", "description": "Tâche d'annotation CVAT" },
+  { "name": "training",   "color": "6f42c1", "description": "Run d'entraînement YOLOv8" },
+  { "name": "enhancement","color": "a2eeef", "description": "Nouvelle fonctionnalité ou amélioration" },
+  { "name": "infra",      "color": "e4e669", "description": "Ansible, Podman, CI/CD" },
+  { "name": "phase-1",    "color": "bfd4f2", "description": "Phase 1 — Annotation" },
+  { "name": "phase-2",    "color": "bfd4f2", "description": "Phase 2 — Entraînement équipes" },
+  { "name": "phase-3",    "color": "bfd4f2", "description": "Phase 3 — Ballon" },
+  { "name": "phase-4",    "color": "bfd4f2", "description": "Phase 4 — Re-ID StrongSORT" },
+  { "name": "phase-5",    "color": "f9d0c4", "description": "Phase 5 — Numéros de maillot (OCR)" },
+  { "name": "phase-6",    "color": "f9d0c4", "description": "Phase 6 — Stats et heatmaps" },
+  { "name": "priorité:critique", "color": "b60205", "description": "Bloque la vente ou le pipeline" },
+  { "name": "priorité:haute",    "color": "e99695", "description": "Amélioration significative" },
+  { "name": "priorité:moyenne",  "color": "f9d0c4", "description": "Nice to have" },
+  { "name": "priorité:basse",    "color": "fef2c0", "description": "Idée pour plus tard" },
+  { "name": "antoine",    "color": "0e8a16", "description": "Assigné à Antoine" },
+  { "name": "louis",      "color": "1d76db", "description": "Assigné à Louis" },
+  { "name": "blocked",    "color": "b60205", "description": "Bloqué — attente externe" },
+  { "name": "validated",  "color": "0e8a16", "description": "Validé et terminé" },
+  { "name": "docs",       "color": "cfd3d7", "description": "Documentation uniquement" }
+]
