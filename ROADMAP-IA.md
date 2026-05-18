@@ -9,14 +9,15 @@ Ne pas passer à la suivante avant d'avoir validé les critères de réussite.
 
 ```
 Phase 1  →  Phase 2  →  Phase 3  →  Phase 4  →  Phase 5  →  Phase 6
-Annoter     Entraîner   Ballon      Re-ID       Stats        Numéros
-300 frames  équipes     100 frames  StrongSORT  Heatmaps     maillots
+Annoter     Entraîner   Ballon      Re-ID       Numéros      Stats
+300 frames  équipes     100 frames  StrongSORT  maillots     Heatmaps
 ```
 
-> **Phase 6 = clé de voûte du produit.**
+> **Phase 5 = clé de voûte du produit.**
 > Sans elle, les stats sont liées à des IDs arbitraires (ID=3, ID=7).
 > Avec elle : "Le n°10 a parcouru 7.2 km — 68% côté droit".
 > C'est ce qui rend le rapport utile pour un coach.
+> Phase 6 (stats) consomme directement le `players.json` produit par Phase 5.
 
 ---
 
@@ -282,70 +283,7 @@ Sur une séquence test :
 
 ---
 
-## Phase 5 — Analyse statistique
-
-### Objectif
-Exploiter les données de tracking pour produire des statistiques
-utiles pour l'analyse tactique rugby.
-
-### Données disponibles à ce stade
-```json
-{
-  "frame": 1250,
-  "timestamp": "00:04:10",
-  "players": [
-    { "id": 7, "team": "team1", "bbox": [120, 80, 160, 220], "conf": 0.94 },
-    { "id": 12, "team": "team2", "bbox": [340, 95, 380, 240], "conf": 0.89 }
-  ],
-  "ball": { "bbox": [225, 180, 245, 200], "conf": 0.72 }
-}
-```
-
-### Analyses à produire
-
-**Heatmaps de position**
-```
-→ Zone d'occupation par joueur / équipe
-→ Côtés préférés d'attaque
-→ Zones de récupération de balle
-```
-
-**Distances parcourues**
-```
-→ Estimation par homographie (pixels → mètres)
-→ Distance totale par joueur
-→ Sprints détectés (déplacement rapide entre frames)
-```
-
-**Temps de possession**
-```
-→ Qui est le plus proche du ballon = possession probable
-→ Ratio possession équipe 1 vs équipe 2
-→ Zones de conquête
-```
-
-**Phases de jeu**
-```
-→ Détection automatique : mêlée / touche / jeu courant / jeu au pied
-→ Durée moyenne de chaque phase
-→ Transitions attaque/défense
-```
-
-### Outils
-- **Jupyter Lab** — analyse interactive, visualisation
-- **OpenCV homographie** — conversion pixels → coordonnées terrain
-- **Matplotlib / Seaborn** — heatmaps, graphiques
-- **MinIO** — stockage des résultats JSON
-
-### Critères de succès Phase 5
-- [ ] Heatmap de position lisible pour un match complet
-- [ ] Distance parcourue estimée par joueur (± 15% de précision)
-- [ ] Tableau de possession par mi-temps
-- [ ] Dashboard visible dans Grafana ou Jupyter
-
----
-
-## Phase 6 — Reconnaissance des numéros de maillot
+## Phase 5 — Reconnaissance des numéros de maillot
 
 ### Objectif
 Associer automatiquement chaque ID de tracking au numéro de maillot du joueur.
@@ -362,7 +300,7 @@ numéros (n°10). Avec cette phase : heatmap du n°10, distance parcourue par le
 | Joueurs collés ou superposés | Numéro caché |
 | Éclairage variable (soleil, ombre) | Contraste faible |
 
-### Solution intermédiaire — Mapping manuel (à faire dès Phase 5)
+### Solution intermédiaire — Mapping manuel (à faire avant Phase 6)
 
 Avant d'avoir l'OCR automatique, on utilise un fichier de correspondance
 créé manuellement une seule fois par match :
@@ -390,7 +328,7 @@ où chaque joueur est bien visible avec son numéro lisible.
 ```
 *(clé = ID StrongSORT, valeur = numéro de maillot)*
 
-**3. Appliquer dans les stats Phase 5**
+**3. Appliquer dans les stats Phase 6**
 ```python
 # Au lieu de : "Joueur ID=3 a parcouru 7.2 km"
 # On affiche  : "Joueur n°10 a parcouru 7.2 km"
@@ -454,21 +392,21 @@ Si EasyOCR/PaddleOCR ne sont pas assez précis :
 - Fine-tuner un modèle de classification sur ces crops
 - 15 classes (numéros 1 à 15 pour le rugby à XV)
 
-### Intégration avec la Phase 5
+### Intégration avec la Phase 6
 
 Une fois le mapping établi (manuel ou automatique), toutes les stats
-de Phase 5 utilisent les vrais numéros :
+de Phase 6 utilisent les vrais numéros :
 
 ```
 Avant : ID=3  → heatmap anonyme
 Après : n°10  → "Ouvreur - 7.2 km parcourus - 68% côté droit"
 ```
 
-### Critères de succès Phase 6
+### Critères de succès Phase 5
 - [ ] Mapping manuel disponible pour chaque match analysé
 - [ ] OCR automatique : précision > 80% sur frames nettes
 - [ ] Taux de reconnaissance > 60% sur l'ensemble du match
-- [ ] Les stats Phase 5 affichent les vrais numéros
+- [ ] Les stats Phase 6 affichent les vrais numéros
 
 ### Durée estimée
 | Étape | Durée |
@@ -476,6 +414,71 @@ Après : n°10  → "Ouvreur - 7.2 km parcourus - 68% côté droit"
 | Mapping manuel (par match) | 15-30 min |
 | Intégration EasyOCR/PaddleOCR | 1 jour dev |
 | Modèle custom si précision insuffisante | 1 semaine |
+
+---
+
+## Phase 6 — Analyse statistique
+
+### Objectif
+Exploiter les données de tracking pour produire des statistiques
+utiles pour l'analyse tactique rugby.
+Les joueurs sont identifiés par leur vrai numéro grâce à la Phase 5.
+
+### Données disponibles à ce stade
+```json
+{
+  "frame": 1250,
+  "timestamp": "00:04:10",
+  "players": [
+    { "id": 7, "number": 10, "team": "team1", "bbox": [120, 80, 160, 220], "conf": 0.94 },
+    { "id": 12, "number": 4, "team": "team2", "bbox": [340, 95, 380, 240], "conf": 0.89 }
+  ],
+  "ball": { "bbox": [225, 180, 245, 200], "conf": 0.72 }
+}
+```
+
+### Analyses à produire
+
+**Heatmaps de position**
+```
+→ Zone d'occupation par joueur / équipe
+→ Côtés préférés d'attaque
+→ Zones de récupération de balle
+```
+
+**Distances parcourues**
+```
+→ Estimation par homographie (pixels → mètres)
+→ Distance totale par joueur
+→ Sprints détectés (déplacement rapide entre frames)
+```
+
+**Temps de possession**
+```
+→ Qui est le plus proche du ballon = possession probable
+→ Ratio possession équipe 1 vs équipe 2
+→ Zones de conquête
+```
+
+**Phases de jeu**
+```
+→ Détection automatique : mêlée / touche / jeu courant / jeu au pied
+→ Durée moyenne de chaque phase
+→ Transitions attaque/défense
+```
+
+### Outils
+- **Jupyter Lab** — analyse interactive, visualisation
+- **OpenCV homographie** — conversion pixels → coordonnées terrain
+- **Matplotlib / Seaborn** — heatmaps, graphiques
+- **MinIO** — stockage des résultats JSON
+
+### Critères de succès Phase 6
+- [ ] Heatmap de position lisible pour un match complet
+- [ ] Distance parcourue estimée par joueur (± 15% de précision)
+- [ ] Tableau de possession par mi-temps
+- [ ] Dashboard visible dans Grafana ou Jupyter
+- [ ] Les stats affichent les vrais numéros de maillot (intégration Phase 5)
 
 ---
 
@@ -487,7 +490,7 @@ Après : n°10  → "Ouvreur - 7.2 km parcourus - 68% côté droit"
 | 2 — Entraînement équipes | 2-3h machine | CPU suffit |
 | 3 — Ballon | 1h annotation + 1h entraînement | CPU suffit |
 | 4 — Re-identification | 1 journée dev | GPU conseillé |
-| 5 — Stats | 2-3 jours dev | CPU suffit |
-| 6 — Numéros de maillot | 15 min (manuel) ou 1 semaine (auto) | CPU suffit |
+| 5 — Numéros de maillot | 15 min (manuel) ou 1 semaine (auto) | CPU suffit |
+| 6 — Stats et analyse | 2-3 jours dev | CPU suffit |
 
 **Investissement total estimé : 3-4 semaines de travail réparti.**

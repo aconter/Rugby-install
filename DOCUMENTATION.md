@@ -788,11 +788,12 @@ systemctl --user restart mlflow
 
 ---
 
-## 13. Phase 6 — Reconnaissance des numéros de maillot
+## 13. Phase 5 — Reconnaissance des numéros de maillot
 
-> Phase 6 est la **fonctionnalité centrale du produit commercial**.
+> Phase 5 est la **fonctionnalité centrale du produit commercial**.
 > Elle transforme des IDs arbitraires (ID=3) en vrais numéros de maillot (n°10),
 > rendant les rapports directement lisibles et exploitables par un coach.
+> Phase 6 (stats) consomme ce mapping pour produire les heatmaps et distances par joueur nommé.
 
 ---
 
@@ -880,7 +881,7 @@ Si EasyOCR/PaddleOCR ne sont pas assez précis (< 80%) :
 2. Fine-tuner un modèle de **classification 15 classes** (numéros 1 à 15)
 3. Entraîner sur Vast.ai GPU (~30 min)
 
-Structure dataset CVAT pour Phase 6 :
+Structure dataset CVAT pour Phase 5 :
 ```
 crops_maillots/
 ├── 1/   ← crops où numéro 1 est visible
@@ -891,9 +892,9 @@ crops_maillots/
 
 ---
 
-### Intégration Phase 5
+### Intégration Phase 6
 
-Avec `players.json` disponible, toutes les stats Phase 5 utilisent les vrais numéros :
+Avec `players.json` disponible, toutes les stats Phase 6 utilisent les vrais numéros :
 
 ```
 Avant : "ID=3  — 7.2 km parcourus — zone D"
@@ -915,12 +916,12 @@ scripts/ocr_jersey.py
 
 ---
 
-### Critères de succès Phase 6
+### Critères de succès Phase 5
 
 - [ ] Mapping manuel disponible pour chaque match analysé
 - [ ] OCR automatique : précision > 80% sur frames nettes
 - [ ] Taux de reconnaissance > 60% sur l'ensemble du match
-- [ ] Stats Phase 5 affichent les vrais numéros de maillot
+- [ ] Stats Phase 6 affichent les vrais numéros de maillot
 
 ---
 

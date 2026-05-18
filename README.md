@@ -29,14 +29,15 @@ GitHub Actions → Runner (AlmaLinux) → Ansible → Podman + CVAT + Monitoring
 
 ```
 Phase 1       Phase 2       Phase 3     Phase 4       Phase 5     Phase 6
-Annoter   →   Entraîner →   Ballon  →   Re-ID     →   Stats   →   Numéros
-300 frames    équipes       100 frames  StrongSORT    Heatmaps    maillots
+Annoter   →   Entraîner →   Ballon  →   Re-ID     →   Numéros →   Stats
+300 frames    équipes       100 frames  StrongSORT    maillots    Heatmaps
 ```
 
-> **Phase 6 est la plus importante pour le produit final** :
+> **Phase 5 est la plus importante pour le produit final** :
 > elle associe chaque joueur tracké à son vrai numéro de maillot.
 > Sans elle, les rapports affichent "ID=3 a parcouru 7 km".
 > Avec elle : "Le n°10 a parcouru 7 km — 68% côté droit".
+> Phase 6 (stats) consomme ce mapping pour produire des rapports exploitables.
 
 ---
 

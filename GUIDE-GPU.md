@@ -18,7 +18,7 @@ Vast.ai (0.20€/h — allumé le temps d'entraîner, puis éteint)
   → GPU RTX 3080/4090
   → Entraînement YOLOv8 (30 min au lieu de 3h)
   → StrongSORT re-ID (Phase 4)
-  → OCR Phase 6 si besoin
+  → OCR Phase 5 si besoin
 ```
 
 ---
@@ -31,14 +31,14 @@ Vast.ai (0.20€/h — allumé le temps d'entraîner, puis éteint)
 | 2 — Entraînement équipes (100 epochs) | 2-3h ✅ | 8 min |
 | 3 — Entraînement ballon | 1-2h ✅ | 5 min |
 | 4 — StrongSORT re-ID | 23h ❌ | 3h ✅ |
-| 5 — Génération stats | ✅ | — |
-| 6 — OCR numéros maillot | ✅ (75 sec) | — |
+| 5 — OCR numéros maillot | ✅ (75 sec) | — |
+| 6 — Génération stats | ✅ | — |
 | Analyser 1 vidéo (inférence) | 45 min ✅ | 8 min |
 | Analyser 30 vidéos en parallèle | 22h ❌ | 4h ✅ |
 
 **Règle simple :**
 - Phases 1, 2, 3, 5, 6 → CPU Hetzner suffit
-- Phase 4 et volume > 15 vidéos → louer GPU Vast.ai
+- Phase 4 (StrongSORT) et volume > 15 vidéos → louer GPU Vast.ai
 
 ---
 

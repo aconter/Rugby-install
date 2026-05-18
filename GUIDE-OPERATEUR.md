@@ -12,7 +12,7 @@
 3. [Annoter des vidéos (CVAT)](#3-annoter-des-vidéos-cvat)
 4. [Supervision (Grafana)](#4-supervision-grafana)
 5. [Sauvegarder CVAT](#5-sauvegarder-cvat)
-6. [Phase 6 — Numéros de maillot](#6-phase-6--numéros-de-maillot)
+6. [Phase 5 — Numéros de maillot](#6-phase-5--numéros-de-maillot)
 7. [Résolution de problèmes rapide](#7-résolution-de-problèmes-rapide)
 
 > Pour les détails techniques, les ports, les commandes avancées et le dépannage complet → [Documentation](DOCUMENTATION.md)
@@ -224,20 +224,21 @@ Sauvegarde automatique chaque dimanche à 3h. Conservée 28 jours dans `~/cvat-b
 
 ---
 
-## 6. Phase 6 — Numéros de maillot
+## 6. Phase 5 — Numéros de maillot
 
 > **Pourquoi c'est la phase la plus importante pour le produit ?**
-> Sans Phase 6 : les rapports affichent "ID=3 a parcouru 7.2 km".
-> Avec Phase 6 : "Le **n°10** a parcouru 7.2 km — 68% côté droit".
+> Sans Phase 5 : les rapports affichent "ID=3 a parcouru 7.2 km".
+> Avec Phase 5 : "Le **n°10** a parcouru 7.2 km — 68% côté droit".
 > C'est ce qui rend le rapport concret et exploitable pour un coach.
+> Phase 6 (stats) consomme directement ce mapping.
 
-Phase 6 est disponible en deux modes : manuel (immédiatement) et automatique (OCR, à développer).
+Phase 5 est disponible en deux modes : manuel (immédiatement) et automatique (OCR, à développer).
 
 ---
 
 ### Mode 1 — Mapping manuel (15-30 min par match)
 
-À faire **une fois par match** après avoir lancé l'analyse (Phase 5).
+À faire **une fois par match** après le tracking Phase 4, avant de lancer les stats Phase 6.
 
 **1. Ouvrir la vidéo** à la minute 0 (coup d'envoi) — tous les joueurs sont en position.
 
@@ -290,7 +291,7 @@ python3 ~/rugby-ai/scripts/ocr_jersey.py \
 
 Durée estimée : **75 secondes** (traite uniquement les 5 premières minutes de vidéo).
 
-> Script OCR non encore créé — voir [Roadmap Phase 6](ROADMAP-IA.md#phase-6--reconnaissance-des-numéros-de-maillot).
+> Script OCR non encore créé — voir [Roadmap Phase 5](ROADMAP-IA.md#phase-5--reconnaissance-des-numéros-de-maillot).
 
 ---
 

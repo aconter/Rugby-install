@@ -29,9 +29,9 @@ On doit entraîner notre propre modèle sur nos vidéos de rugby.
 ## Vue d'ensemble des 6 phases
 
 ```
-Phase 1 → Phase 2 → Phase 3 → Phase 4 → Phase 5 → Phase 6
-Annoter   Entraîner  Ballon    Re-ID     Stats     Numéros
-300 imgs  équipes    100 imgs  IDs fix   Heatmaps  maillots
+Phase 1 → Phase 2 → Phase 3 → Phase 4 → Phase 5  → Phase 6
+Annoter   Entraîner  Ballon    Re-ID     Numéros    Stats
+300 imgs  équipes    100 imgs  IDs fix   maillots   Heatmaps
 ```
 
 **Règle absolue : ne pas passer à la phase suivante avant d'avoir validé la précédente.**
@@ -322,7 +322,7 @@ Avec StrongSORT (Phase 4) :
 
 ### Pourquoi c'est important
 
-Sans re-ID, les stats de Phase 5 sont faussées :
+Sans re-ID, les stats de Phase 6 sont faussées :
 - Distance parcourue fragmentée (un joueur = plusieurs IDs)
 - Heatmap en morceaux
 - Possession incohérente
@@ -339,59 +339,19 @@ L'entraînement prend ~3h avec GPU (vs 23h+ sur CPU).
 
 ---
 
-## Phase 5 — Statistiques et analyse tactique
-
-### Objectif
-Exploiter toutes les données de tracking pour produire des stats utiles.
-
-### Ce qu'on peut produire
-
-**Heatmaps de position**
-```
-→ Zones d'occupation par joueur et par équipe
-→ Côtés préférés d'attaque (gauche/droite/centre)
-→ Zones de récupération de balle
-```
-
-**Distances parcourues**
-```
-→ Distance totale par joueur sur le match
-→ Détection des sprints
-→ Comparaison entre les deux mi-temps
-```
-
-**Temps de possession**
-```
-→ Ratio possession équipe 1 vs équipe 2
-→ Zones de conquête (où on récupère le ballon)
-```
-
-**Phases de jeu**
-```
-→ Détection automatique : mêlée / touche / jeu courant / jeu au pied
-→ Durée moyenne de chaque phase
-```
-
-### Critères de succès
-
-- [ ] Heatmap lisible pour un match complet
-- [ ] Distance parcourue estimée par joueur (±15%)
-- [ ] Tableau de possession par mi-temps
-
----
-
-## Phase 6 — Reconnaissance des numéros de maillot
+## Phase 5 — Reconnaissance des numéros de maillot
 
 > **C'est la phase la plus importante pour le produit.**
 > Elle permet d'afficher "Le **n°10** a parcouru 7 km" au lieu de "ID=3 a parcouru 7 km".
 > Sans elle, les rapports ne sont pas exploitables par un coach.
+> Phase 6 (stats) consomme ce mapping pour produire les heatmaps et distances nommées.
 
 ### Objectif
 Associer chaque ID de tracking au vrai numéro de maillot du joueur.
 
 ---
 
-### Ta mission dans la Phase 6 — Deux tâches
+### Ta mission dans la Phase 5 — Deux tâches
 
 #### Tâche A — Mapping manuel (15-30 min par match)
 
@@ -421,14 +381,14 @@ Dès que Phase 4 (tracking) est terminée :
 
 ---
 
-#### Tâche B — Annoter 500 crops de maillots dans CVAT (Phase 6 automatique)
+#### Tâche B — Annoter 500 crops de maillots dans CVAT (Phase 5 automatique)
 
 Pour entraîner le modèle OCR custom, il faut **500 images de dos de joueurs** avec le numéro visible, labellisées par numéro (1 à 15).
 
 **Dans CVAT :**
 
 ```
-Task "Phase 6 — Crops maillots" → Job → annoter chaque crop
+Task "Phase 5 — Crops maillots" → Job → annoter chaque crop
 Label = numéro visible sur le maillot (1, 2, 3, ... 15)
 Ignorer si numéro flou, coupé, ou illisible
 ```
@@ -460,12 +420,54 @@ Durée de traitement : **75 secondes** (uniquement les 5 premières minutes du m
 
 ---
 
+## Phase 6 — Statistiques et analyse tactique
+
+### Objectif
+Exploiter toutes les données de tracking (enrichies par les vrais numéros de Phase 5)
+pour produire des stats utiles pour un coach.
+
+### Ce qu'on peut produire
+
+**Heatmaps de position**
+```
+→ Zones d'occupation par joueur (ex: "Le n°10 joue 68% côté droit")
+→ Côtés préférés d'attaque (gauche/droite/centre)
+→ Zones de récupération de balle
+```
+
+**Distances parcourues**
+```
+→ Distance totale par joueur sur le match (ex: "n°4 — 7.2 km")
+→ Détection des sprints
+→ Comparaison entre les deux mi-temps
+```
+
+**Temps de possession**
+```
+→ Ratio possession équipe 1 vs équipe 2
+→ Zones de conquête (où on récupère le ballon)
+```
+
+**Phases de jeu**
+```
+→ Détection automatique : mêlée / touche / jeu courant / jeu au pied
+→ Durée moyenne de chaque phase
+```
+
+### Critères de succès
+
+- [ ] Heatmap lisible pour un match complet avec vrais numéros
+- [ ] Distance parcourue estimée par joueur (±15%)
+- [ ] Tableau de possession par mi-temps
+
+---
+
 ## GitHub Actions — Tous les workflows
 
 | Workflow | À quoi ça sert | Quand l'utiliser |
 |----------|---------------|-----------------|
 | **Pré-annoter une vidéo** | Détecte joueurs auto avec YOLOv8 | Avant chaque nouvelle vidéo CVAT |
-| **Analyser une vidéo** | Tracking + stats Phase 5 | Après entraînement Phase 2-3 |
+| **Analyser une vidéo** | Tracking + stats Phase 6 | Après entraînement Phase 2-3 |
 | **Provision Machine** | Installe/met à jour le serveur | Première install ou mise à jour |
 | **Auto-déploiement** | Vérifie et répare les services | Automatique à chaque push git |
 | **Backup CVAT** | Sauvegarde toutes les annotations | Manuellement chaque semaine |
