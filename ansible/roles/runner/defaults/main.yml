@@ -1,7 +1,7 @@
 ---
 runner_version: "2.323.0"
 runner_user: "{{ ansible_user_id }}"
-runner_dir: "/home/{{ runner_user }}/actions-runner"
+runner_dir: "/opt/actions-runner"
 runner_name: "almalinux-t490"
 runner_labels: "self-hosted,linux,almalinux"
 runner_repo_url: "https://github.com/aconter/Rugby-install"

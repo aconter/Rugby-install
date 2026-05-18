@@ -4,26 +4,34 @@
     path: "{{ runner_dir }}/config.sh"
   register: runner_runner_installed
 
+- name: Vérifier si le service runner est déjà enregistré
+  ansible.builtin.stat:
+    path: "/etc/systemd/system/actions.runner.{{ runner_repo_url | regex_replace('https://github.com/', '') | replace('/', '-') }}.{{ runner_name }}.service"
+  register: runner_service_file
+
 - name: Créer le répertoire du runner
   ansible.builtin.file:
     path: "{{ runner_dir }}"
     state: directory
     mode: "0755"
     owner: "{{ runner_user }}"
+  become: true
   when: not runner_runner_installed.stat.exists
 
 - name: Télécharger le runner GitHub Actions
   ansible.builtin.get_url:
     url: "https://github.com/actions/runner/releases/download/v{{ runner_version }}/actions-runner-linux-x64-{{ runner_version }}.tar.gz"
-    dest: "{{ runner_dir }}/actions-runner-linux-x64.tar.gz"
+    dest: "/tmp/actions-runner-linux-x64.tar.gz"
     mode: "0644"
   when: not runner_runner_installed.stat.exists
 
 - name: Extraire le runner
   ansible.builtin.unarchive:
-    src: "{{ runner_dir }}/actions-runner-linux-x64.tar.gz"
+    src: "/tmp/actions-runner-linux-x64.tar.gz"
     dest: "{{ runner_dir }}"
     remote_src: true
+    owner: "{{ runner_user }}"
+  become: true
   when: not runner_runner_installed.stat.exists
 
 - name: Configurer le runner
@@ -36,13 +44,15 @@
     --unattended
   args:
     chdir: "{{ runner_dir }}"
+  become: true
+  become_user: "{{ runner_user }}"
   when:
     - not runner_runner_installed.stat.exists
     - runner_token | length > 0
   changed_when: true
   no_log: true
 
-- name: Corriger le contexte SELinux pour exécution depuis le home
+- name: Corriger le contexte SELinux pour exécution depuis /opt
   community.general.sefcontext:
     target: "{{ runner_dir }}(/.*)?"
     setype: bin_t
@@ -57,11 +67,13 @@
   failed_when: false
 
 - name: Installer le service systemd du runner
-  ansible.builtin.command: "{{ runner_dir }}/svc.sh install"
+  ansible.builtin.command: "{{ runner_dir }}/svc.sh install {{ runner_user }}"
   args:
     chdir: "{{ runner_dir }}"
   become: true
-  when: not runner_runner_installed.stat.exists
+  when:
+    - not runner_service_file.stat.exists
+    - runner_runner_installed.stat.exists or runner_token | length > 0
   register: runner_svc_install
   changed_when: runner_svc_install.rc == 0
 
