@@ -98,6 +98,7 @@
   ansible.builtin.command: lspci
   register: system_lspci_output
   changed_when: false
+  failed_when: false
 
 - name: Ajouter le dépôt CUDA NVIDIA
   ansible.builtin.get_url:
