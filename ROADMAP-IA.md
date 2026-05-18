@@ -340,6 +340,140 @@ utiles pour l'analyse tactique rugby.
 
 ---
 
+## Phase 6 — Reconnaissance des numéros de maillot
+
+### Objectif
+Associer automatiquement chaque ID de tracking au numéro de maillot du joueur.
+Sans cette phase, les stats sont liées à des IDs arbitraires (ID=3) et non aux vrais
+numéros (n°10). Avec cette phase : heatmap du n°10, distance parcourue par le n°4, etc.
+
+### Pourquoi c'est difficile
+
+| Problème | Impact |
+|---------|--------|
+| Numéro = ~30×20 pixels dans l'image | Trop petit pour OCR classique |
+| Flou de mouvement quand le joueur court | Chiffres illisibles |
+| Numéro dans le dos ou de face | Pas toujours visible |
+| Joueurs collés ou superposés | Numéro caché |
+| Éclairage variable (soleil, ombre) | Contraste faible |
+
+### Solution intermédiaire — Mapping manuel (à faire dès Phase 5)
+
+Avant d'avoir l'OCR automatique, on utilise un fichier de correspondance
+créé manuellement une seule fois par match :
+
+**1. Trouver une frame claire** (coup d'envoi, remise en jeu)
+où chaque joueur est bien visible avec son numéro lisible.
+
+**2. Créer le fichier `players.json`**
+```json
+{
+  "match": "MARMANDE-NANTES_5fps.mp4",
+  "team1": {
+    "3":  10,
+    "7":  4,
+    "12": 15,
+    "1":  1
+  },
+  "team2": {
+    "5":  9,
+    "8":  1,
+    "11": 7,
+    "2":  13
+  }
+}
+```
+*(clé = ID StrongSORT, valeur = numéro de maillot)*
+
+**3. Appliquer dans les stats Phase 5**
+```python
+# Au lieu de : "Joueur ID=3 a parcouru 7.2 km"
+# On affiche  : "Joueur n°10 a parcouru 7.2 km"
+```
+
+### Solution automatique — OCR sur maillots
+
+**Étapes détaillées**
+
+**1. Extraire les crops de joueurs**
+
+Pour chaque frame trackée, extraire l'image de chaque joueur
+(bbox StrongSORT → crop 64×128 pixels).
+
+```python
+# Pour chaque détection :
+x1, y1, x2, y2 = bbox
+crop = frame[y1:y2, x1:x2]
+# Isoler la zone numéro : milieu du dos (50-80% hauteur, centré)
+number_zone = crop[int(h*0.3):int(h*0.7), int(w*0.2):int(w*0.8)]
+```
+
+**2. Modèle OCR spécialisé sport**
+
+Deux options :
+
+| Option | Description | Difficulté |
+|--------|-------------|-----------|
+| **EasyOCR** | OCR générique, gratuit | ⭐⭐ — faux positifs fréquents |
+| **PaddleOCR** | OCR précis, supporte petits textes | ⭐⭐⭐ |
+| **Modèle custom** | Fine-tuner sur crops de maillots rugby | ⭐⭐⭐⭐ — le plus précis |
+
+Commande EasyOCR (test rapide) :
+```python
+import easyocr
+reader = easyocr.Reader(['en'])
+result = reader.readtext(number_zone, allowlist='0123456789')
+# → [([[x,y], [x,y]], '10', 0.92)]  ← numéro + confiance
+```
+
+**3. Stratégie de vote sur plusieurs frames**
+
+Un seul crop par frame est souvent illisible. On accumule sur 30 frames :
+```python
+votes = {}  # {player_id: {numéro: nb_votes}}
+
+for frame in frames:
+    for player_id, crop in detections:
+        number = ocr_read(crop)
+        if number and confidence > 0.7:
+            votes[player_id][number] = votes[player_id].get(number, 0) + 1
+
+# Numéro final = celui avec le plus de votes
+final_mapping = {pid: max(v, key=v.get) for pid, v in votes.items()}
+```
+
+**4. Annotation CVAT pour entraîner le modèle custom**
+
+Si EasyOCR/PaddleOCR ne sont pas assez précis :
+- Annoter 500 crops de maillots dans CVAT (label = numéro visible)
+- Fine-tuner un modèle de classification sur ces crops
+- 15 classes (numéros 1 à 15 pour le rugby à XV)
+
+### Intégration avec la Phase 5
+
+Une fois le mapping établi (manuel ou automatique), toutes les stats
+de Phase 5 utilisent les vrais numéros :
+
+```
+Avant : ID=3  → heatmap anonyme
+Après : n°10  → "Ouvreur - 7.2 km parcourus - 68% côté droit"
+```
+
+### Critères de succès Phase 6
+- [ ] Mapping manuel disponible pour chaque match analysé
+- [ ] OCR automatique : précision > 80% sur frames nettes
+- [ ] Taux de reconnaissance > 60% sur l'ensemble du match
+- [ ] Les stats Phase 5 affichent les vrais numéros
+
+### Durée estimée
+| Étape | Durée |
+|-------|-------|
+| Mapping manuel (par match) | 15-30 min |
+| Intégration EasyOCR/PaddleOCR | 1 jour dev |
+| Modèle custom si précision insuffisante | 1 semaine |
+
+---
+
 ## Récapitulatif
 
 | Phase | Durée estimée | Prérequis matériel |
@@ -349,5 +483,6 @@ utiles pour l'analyse tactique rugby.
 | 3 — Ballon | 1h annotation + 1h entraînement | CPU suffit |
 | 4 — Re-identification | 1 journée dev | GPU conseillé |
 | 5 — Stats | 2-3 jours dev | CPU suffit |
+| 6 — Numéros de maillot | 15 min (manuel) ou 1 semaine (auto) | CPU suffit |
 
-**Investissement total estimé : 2-3 semaines de travail réparti.**
+**Investissement total estimé : 3-4 semaines de travail réparti.**
