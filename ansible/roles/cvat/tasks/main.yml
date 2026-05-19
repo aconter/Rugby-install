@@ -245,7 +245,7 @@
     delay: 15
 
 # ── Superuser ──────────────────────────────────────────────────────────────────
-- name: Créer le superuser CVAT
+- name: Créer le superuser CVAT (première installation)
   ansible.builtin.command:
     cmd: >
       podman-compose exec -T cvat_server
@@ -259,6 +259,25 @@
   register: cvat_superuser_result
   changed_when: "'created' in cvat_superuser_result.stdout | lower"
   failed_when: false
+
+# Toujours forcer le mot de passe — createsuperuser échoue silencieusement
+# si l'user existe déjà (reprovisionnement), donc on le remet systématiquement.
+- name: Forcer le mot de passe admin CVAT (idempotent)
+  ansible.builtin.command:
+    cmd: >
+      podman-compose exec -T cvat_server
+      python manage.py shell -c
+      "from django.contrib.auth import get_user_model;
+      U=get_user_model();
+      u=U.objects.filter(username='{{ cvat_superuser }}').first();
+      u and u.set_password('{{ cvat_superuser_password }}') or None;
+      u and u.save();
+      print('password updated' if u else 'user not found')"
+    chdir: "{{ cvat_dir }}"
+  register: cvat_pwd_result
+  changed_when: "'password updated' in cvat_pwd_result.stdout"
+  failed_when: false
+  no_log: true
 
 # ── Firewall ───────────────────────────────────────────────────────────────────
 - name: Ouvrir le port CVAT dans firewalld
