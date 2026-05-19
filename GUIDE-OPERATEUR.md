@@ -189,9 +189,12 @@ Login : admin / <ton mot de passe CVAT>
 ## 4. Supervision (Grafana)
 
 ```
-URL   : http://<IP>:3000
+URL   : http://<IP>:8080/grafana
 Login : admin / <ton mot de passe Grafana>
 ```
+
+> Grafana est accessible via le même port que CVAT (8080) grâce à Traefik.
+> Le port 3000 n'est pas ouvert — utiliser uniquement `/grafana`.
 
 ### Première connexion — configurer la source de données
 
