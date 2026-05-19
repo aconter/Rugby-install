@@ -41,7 +41,7 @@ Tout est automatisé : un seul clic sur GitHub suffit pour installer l'intégral
 ```mermaid
 graph TB
     subgraph Windows["💻 Windows (ton PC)"]
-        Browser["🌐 Navigateur\nCVAT :8080 | Grafana :3000"]
+        Browser["🌐 Navigateur\nCVAT :8080 | Grafana :8080/grafana"]
         GH["🐙 GitHub\nrepository"]
     end
 
@@ -106,8 +106,7 @@ graph TB
 | Port | Service | Exposition |
 |------|---------|------------|
 | 22 | SSH | Public (VPS) / local |
-| 8080 | CVAT | Public (VPS) / local |
-| 3000 | Grafana | Public (VPS) / local |
+| 8080 | CVAT + Grafana (`/grafana`) | Public (VPS) / local |
 | 5000 | MLflow UI | **localhost uniquement** |
 | 9000 | MinIO API S3 | **localhost uniquement** |
 | 9001 | MinIO Console | **localhost uniquement** |
@@ -117,7 +116,8 @@ graph TB
 | 9115 | Blackbox Exporter | **localhost uniquement** |
 | 9191 | Fail2ban Exporter | **localhost uniquement** |
 
-> Sur VPS : seuls les ports 22, 8080, 3000 sont ouverts dans firewalld.
+> Sur VPS : seuls les ports 22 et 8080 sont ouverts dans firewalld.
+> Grafana est accessible via Traefik sur `http://<IP>:8080/grafana` (pas de port 3000 public).
 > Pour accéder aux ports internes depuis ton PC : `ssh -L 9090:localhost:9090 user@<IP>`
 
 ---
@@ -385,7 +385,7 @@ Installe le démon qui écoute les jobs. Corrige SELinux (`bin_t`) pour l'exécu
 
 | Mesure | Détail |
 |--------|--------|
-| firewalld zone=drop | Tout bloqué sauf 22, 8080, 3000 |
+| firewalld zone=drop | Tout bloqué sauf 22, 8080 (Grafana via /grafana Traefik) |
 | /tmp noexec | Empêche l'exécution depuis /tmp |
 | Services désactivés | bluetooth, cups, avahi, rpcbind |
 | AllowUsers SSH | Restreint aux users définis dans `ssh_allowed_users` |
@@ -416,7 +416,7 @@ graph LR
     PodmanExp["Podman Exporter :9101\nConteneurs CPU/RAM/état"] --> Prometheus
     Blackbox["Blackbox Exporter :9115\nHTTP + TCP probes"] --> Prometheus
     Fail2banExp["Fail2ban Exporter :9191\nIPs bannies"] --> Prometheus
-    Prometheus["Prometheus :9090\nBase de données métriques"] --> Grafana["Grafana :3000\nDashboard visualisation"]
+    Prometheus["Prometheus :9090\nBase de données métriques"] --> Grafana["Grafana :8080/grafana\nDashboard visualisation\n(via Traefik CVAT)"]
 ```
 
 **Services supervisés et alertes :**
@@ -433,9 +433,15 @@ graph LR
 | SSH | Port 22 inaccessible |
 
 **Accès Grafana :**
-- URL : `http://<IP>:3000`
+- URL : `http://<IP>:8080/grafana`
 - Login : `admin` / mot de passe défini dans le workflow `grafana_password`
 - Dashboard importé automatiquement : `grafana-dashboards/podman-containers.json`
+
+> **Pourquoi `/grafana` et pas `:3000` ?**
+> Les réseaux avec filtrage strict (entreprises, FAI) bloquent les ports non-standard.
+> Grafana tourne derrière Traefik (déjà public sur :8080 pour CVAT) via le path `/grafana`.
+> `GF_SERVER_SERVE_FROM_SUB_PATH=true` gère le préfixe nativement — pas de stripprefix
+> Traefik (qui crée une boucle de redirections infinies).
 
 **Notes importantes sur les permissions :**
 - `prometheus-data/` doit appartenir à UID 65534 (nobody) → `podman unshare chown -R 65534:65534 ~/monitoring/prometheus-data`
@@ -518,8 +524,8 @@ Pour importer des vidéos directement depuis CVAT sans upload manuel :
 **VPS (IP publique) :**
 ```
 ssh antoine@<IP>
-http://<IP>:8080   → CVAT
-http://<IP>:3000   → Grafana
+http://<IP>:8080          → CVAT
+http://<IP>:8080/grafana  → Grafana (via Traefik)
 ```
 
 **Machine locale (mDNS activé, is_vps=false) :**
@@ -574,7 +580,7 @@ Grafana          → visualisation et alertes
 Le dashboard est importé automatiquement par l'auto-déploiement à chaque push.
 Pour forcer manuellement :
 ```bash
-curl -s -X POST http://admin:<mot_de_passe>@localhost:3000/api/dashboards/import \
+curl -s -X POST http://admin:<mot_de_passe>@localhost:8080/grafana/api/dashboards/import \
   -H "Content-Type: application/json" \
   -d @grafana-dashboards/podman-containers.json
 ```
@@ -969,11 +975,16 @@ podman restart traefik
 
 ```bash
 # Vérifier l'état
-systemctl --user status node-exporter prometheus grafana podman-exporter --no-pager
+systemctl --user status node-exporter prometheus podman-exporter --no-pager
 
 # Redémarrer tout le monitoring
-systemctl --user restart node-exporter prometheus grafana podman-exporter \
+systemctl --user restart node-exporter prometheus podman-exporter \
   blackbox-exporter fail2ban-exporter
+
+# Grafana : c'est un conteneur dans le stack CVAT
+cd ~/cvat && podman-compose restart grafana
+# Ou tester l'accès :
+curl -s http://localhost:8080/grafana/api/health
 ```
 
 ### Runner hors ligne
@@ -1021,7 +1032,7 @@ flowchart LR
     D --> E["security\nfail2ban + SSH"]
     E --> F["monitoring\nPrometheus + Grafana"]
     F --> G["verify + cvat\n+ minio + mlflow"]
-    G --> H["CVAT :8080 | Grafana :3000\nMinIO :9001 | MLflow :5000\nSupervisés + Sécurisés"]
+    G --> H["CVAT :8080 | Grafana :8080/grafana\nMinIO :9001 | MLflow :5000\nSupervisés + Sécurisés"]
 ```
 
 **Temps total from scratch :** ~20-30 min

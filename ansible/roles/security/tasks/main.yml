@@ -312,7 +312,7 @@
       - "════════════════════════════════════════════════"
       - "  SSH        : root=non, mdp=non, maxRetry={{ security_ssh_max_auth_tries }}, grace={{ security_ssh_login_grace_time }}s"
       - "  fail2ban   : ban={{ security_fail2ban_bantime }}s après {{ security_fail2ban_maxretry }} tentatives"
-      - "  Firewall   : zone=drop, ports ouverts={{ security_public_ports | join(', ') }}"
+      - "  Firewall   : zone=drop, ports={{ security_public_ports | join(', ') }} (Grafana via :8080/grafana Traefik)"
       - "  Sysctl     : SYN flood, anti-spoofing, anti-redirect, no core dumps"
       - "  SELinux    : {{ _selinux_status.stdout | default('inconnu') }}"
       - "  auditd     : activé"

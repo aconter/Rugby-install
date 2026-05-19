@@ -201,41 +201,27 @@
       WantedBy=default.target
 
 # ── Grafana ────────────────────────────────────────────────────────────────────
-- name: Créer le service Grafana
-  ansible.builtin.copy:
-    dest: "{{ ansible_env.HOME }}/.config/systemd/user/grafana.service"
-    mode: "0644"
-    content: |
-      [Unit]
-      Description=Grafana
-      After=prometheus.service
+# Grafana est déployé dans le stack docker-compose CVAT (docker-compose.override.yml)
+# via Traefik : http://<IP>:8080/grafana
+# Raison : le réseau local ne laisse passer que le port 8080 (HTTP alt).
+# GF_SERVER_SERVE_FROM_SUB_PATH=true + ROOT_URL permettent le sous-chemin.
+# Pas de stripprefix Traefik : avec stripprefix, Grafana reçoit "/" et
+# redirige en boucle infinie vers ROOT_URL.
 
-      [Service]
-      Type=simple
-      ExecStart=podman run --rm --name grafana \
-        --net=host \
-        --security-opt no-new-privileges \
-        --memory=512m --pids-limit=200 \
-        -v {{ monitoring_data_dir }}/grafana-data:/var/lib/grafana:z \
-        -e GF_SERVER_HTTP_PORT={{ monitoring_grafana_port }} \
-        -e GF_AUTH_ANONYMOUS_ENABLED=false \
-        -e GF_AUTH_BASIC_ENABLED=true \
-        -e GF_USERS_ALLOW_SIGN_UP=false \
-        -e GF_SECURITY_ADMIN_USER=admin \
-        -e GF_SECURITY_ADMIN_PASSWORD={{ monitoring_grafana_password }} \
-        -e GF_SECURITY_DISABLE_GRAVATAR=true \
-        -e GF_SECURITY_COOKIE_SECURE=false \
-        -e GF_SNAPSHOTS_EXTERNAL_ENABLED=false \
-        -e GF_DATABASE_WAL=true \
-        -e GF_DATAPROXY_TIMEOUT=300 \
-        -e GF_DATAPROXY_KEEP_ALIVE_SECONDS=300 \
-        docker.io/grafana/grafana:latest
-      ExecStop=podman stop grafana || true
-      Restart=on-failure
-      RestartSec=30
+- name: Fixer les permissions grafana-data (UID 472 = grafana dans le conteneur)
+  ansible.builtin.command: >
+    podman unshare chown -R 472:472 {{ monitoring_data_dir }}/grafana-data
+  changed_when: false
+  failed_when: false
 
-      [Install]
-      WantedBy=default.target
+# S'assurer qu'aucun service grafana standalone ne tourne (évite conflit de port)
+- name: Désactiver le service grafana systemd standalone si présent
+  ansible.builtin.systemd:
+    name: grafana.service
+    enabled: false
+    state: stopped
+    scope: user
+  failed_when: false
 
 # ── Activation de tous les services ───────────────────────────────────────────
 - name: Recharger systemd utilisateur
@@ -243,7 +229,7 @@
     daemon_reload: true
     scope: user
 
-- name: Activer et démarrer les services monitoring
+- name: Activer et démarrer les services monitoring (hors Grafana — exposé via Traefik/CVAT)
   ansible.builtin.systemd:
     name: "{{ item }}"
     enabled: true
@@ -255,7 +241,17 @@
     - blackbox-exporter.service
     - fail2ban-exporter.service
     - prometheus.service
-    - grafana.service
+  failed_when: false
+
+# Grafana tourne dans le stack docker-compose CVAT (docker-compose.override.yml)
+# pour être accessible via Traefik sur http://<IP>:8080/grafana
+# On s'assure que le service systemd standalone Grafana est bien arrêté/désactivé
+- name: Désactiver le service grafana systemd standalone (remplacé par CVAT/Traefik)
+  ansible.builtin.systemd:
+    name: grafana.service
+    enabled: false
+    state: stopped
+    scope: user
   failed_when: false
 
 # ── Résumé ─────────────────────────────────────────────────────────────────────
@@ -270,7 +266,7 @@
       - "  Blackbox Exporter: :9115  (HTTP/TCP probes)"
       - "  Fail2ban Exporter: :9191  (sécurité)"
       - "  Prometheus        : :{{ monitoring_prometheus_port }}"
-      - "  Grafana           : http://{{ ansible_default_ipv4.address }}:{{ monitoring_grafana_port }}"
+      - "  Grafana           : http://{{ ansible_default_ipv4.address }}:8080/grafana"
       - "  Login Grafana     : admin / {{ monitoring_grafana_password }}"
       - "  Alertes actives   : disque, RAM, CPU, CVAT, Runner, SSH, fail2ban"
       - "════════════════════════════════════════════════"

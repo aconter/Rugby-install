@@ -18,8 +18,7 @@ security_fail2ban_findtime: 600     # fenêtre de détection : 10 min
 # Tout ce qui n'est pas dans cette liste est bloqué
 security_public_ports:
   - "{{ security_ssh_port }}/tcp"  # SSH
-  - "8080/tcp"                     # CVAT
-  - "3000/tcp"                     # Grafana
+  - "8080/tcp"                     # CVAT + Grafana (via Traefik /grafana)
 
 # ── Firewall — ports internes (localhost uniquement) ─────────────────────────
 # Ces ports sont liés à localhost — pas besoin de les ouvrir dans firewalld
