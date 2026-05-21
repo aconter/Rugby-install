@@ -112,7 +112,7 @@ echo "=== CLÉ PRIVÉE (→ GitHub Secret) ===" && cat ~/.ssh/rugby_ai_ed25519
 
 ### 4a — Obtenir un token runner
 
-1. https://github.com/aconter/rugby-ai-bootstrap/settings/actions/runners
+1. https://github.com/aconter/Rugby-install/settings/actions/runners
 2. **New self-hosted runner** → Linux x64
 3. Copier le token `AAAA...` (valide 1 heure)
 
@@ -130,7 +130,7 @@ curl -sL "https://github.com/actions/runner/releases/download/v${RUNNER_VERSION}
 
 # Configurer (remplacer <TOKEN> par le token copié)
 ./config.sh \
-  --url https://github.com/aconter/rugby-ai-bootstrap \
+  --url https://github.com/aconter/Rugby-install \
   --token <TOKEN> \
   --name rugby-ai-vps \
   --labels linux,almalinux \
