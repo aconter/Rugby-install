@@ -99,13 +99,12 @@ echo "=== CLÉ PRIVÉE (→ GitHub Secret) ===" && cat ~/.ssh/rugby_ai_ed25519
 
 ### 3b — Mettre à jour le secret GitHub
 
-Sur https://github.com/aconter/rugby-ai-bootstrap/settings/secrets/actions :
+1. Aller sur **github.com/aconter/Rugby-install**
+2. **Settings** (onglet du repo) → **Secrets and variables** → **Actions**
+3. Cliquer sur `RUGBY_GIT_SSH_PRIVATE_KEY` → **Update**
+4. Coller le contenu complet de la clé **privée** (`~/.ssh/rugby_ai_ed25519`)
 
-| Secret | Valeur |
-|--------|--------|
-| `RUGBY_GIT_SSH_PRIVATE_KEY` | Contenu complet de la clé **privée** |
-
-> Si le secret existait déjà (ancienne machine), le mettre à jour avec la nouvelle clé.
+> Le lien direct vers les secrets ne fonctionne pas (repo privé) — naviguer manuellement.
 
 ---
 
