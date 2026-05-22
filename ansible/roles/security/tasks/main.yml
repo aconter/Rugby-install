@@ -196,21 +196,13 @@
   changed_when: false
   failed_when: false
 
-# SELinux laissé en permissive — enforcing bloque Podman rootless + systemd user
-# et provoque des timeouts dans le playbook Ansible.
-- name: Garder SELinux en permissive
+# SELinux : déjà mis en permissive par le rôle system (premier rôle exécuté).
+# On confirme ici que c'est bien permissive — idempotent.
+- name: Confirmer SELinux permissive
   ansible.builtin.command: setenforce 0
   become: true
   failed_when: false
   changed_when: false
-
-- name: Configurer SELinux permissive au boot
-  ansible.builtin.lineinfile:
-    path: /etc/selinux/config
-    regexp: '^SELINUX='
-    line: 'SELINUX=permissive'
-  become: true
-  failed_when: false
 
 - name: Désactiver les core dumps
   ansible.builtin.copy:

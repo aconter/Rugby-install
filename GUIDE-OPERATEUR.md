@@ -119,6 +119,11 @@ echo "=== CLÉ PRIVÉE (→ GitHub Secret) ===" && cat ~/.ssh/rugby_ai_ed25519
 ### 4b — Installer sur la machine (en tant qu'antoine)
 
 ```bash
+# Désactiver SELinux enforcing AVANT le runner
+# (enforcing bloque l'exécution Node.js/v8 du runner → crash 203/EXEC ou SIGTRAP)
+# Ansible le remettra en permissive définitivement lors du provisioning.
+sudo setenforce 0
+
 # Installer les dépendances système (absent sur AlmaLinux 10 minimal)
 sudo dnf install -y tar gzip curl
 
@@ -141,6 +146,9 @@ sudo ./bin/installdependencies.sh
   --name rugby-ai-vps \
   --labels linux,almalinux \
   --unattended
+
+# Corriger le contexte SELinux pour le runner
+sudo chcon -R -t bin_t ~/actions-runner/
 
 # Installer et démarrer le service
 sudo ./svc.sh install antoine

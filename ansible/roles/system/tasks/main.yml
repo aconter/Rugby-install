@@ -1,4 +1,21 @@
 ---
+# SELinux en permissive DÈS LE DÉBUT — doit être fait avant tout le reste.
+# Enforcing bloque : Podman rootless JIT (SIGTRAP/133), systemd user scope (203/EXEC),
+# montages de volumes conteneurs. Permissive = logs sans bloquer → sécurité conservée.
+- name: Passer SELinux en permissive (provisioning)
+  ansible.builtin.command: setenforce 0
+  become: true
+  changed_when: false
+  failed_when: false
+
+- name: Configurer SELinux permissive au boot
+  ansible.builtin.lineinfile:
+    path: /etc/selinux/config
+    regexp: '^SELINUX='
+    line: 'SELINUX=permissive'
+  become: true
+  failed_when: false
+
 - name: Rafraîchir le cache dnf
   ansible.builtin.dnf:
     update_cache: true
