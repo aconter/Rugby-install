@@ -158,6 +158,7 @@
             type: none
             device: {{ ansible_env.HOME }}/rugby-videos
             o: bind
+  register: cvat_override_result
 
 # ── Fichier .env CVAT ──────────────────────────────────────────────────────────
 - name: Déployer le fichier .env CVAT
@@ -216,6 +217,18 @@
     chdir: "{{ cvat_dir }}"
   register: cvat_pull
   changed_when: cvat_clone.changed or "'Pulling' in cvat_pull.stderr"
+  failed_when: false
+
+# ── Recréation Grafana si l'override a changé ─────────────────────────────────
+# podman-compose up -d --force-recreate grafana recrée uniquement le container Grafana
+# avec les nouveaux volumes/env définis dans l'override (provisioning, suppression de
+# GF_SERVER_HTTP_ADDR, etc.). Idempotent : ne fait rien si l'override n'a pas changé.
+- name: Recréer Grafana si docker-compose.override.yml a changé
+  ansible.builtin.command:
+    cmd: podman-compose up -d --force-recreate grafana
+    chdir: "{{ cvat_dir }}"
+  when: cvat_override_result.changed
+  changed_when: true
   failed_when: false
 
 # ── Démarrage via systemd (survit à la fermeture de la session SSH) ─────────────
