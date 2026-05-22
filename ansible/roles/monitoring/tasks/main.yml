@@ -251,7 +251,7 @@
   changed_when: false
   failed_when: false
 
-# S'assurer qu'aucun service grafana standalone ne tourne (évite conflit de port)
+# S'assurer qu'aucun service grafana standalone ne tourne (évite conflit de port/SQLite)
 - name: Désactiver le service grafana systemd standalone si présent
   ansible.builtin.systemd:
     name: grafana.service
@@ -259,6 +259,18 @@
     state: stopped
     scope: user
   failed_when: false
+
+# Supprimer les anciens containers Grafana standalone qui pourraient verrouiller grafana.db
+# et faire crasher cvat_grafana_1 (deux instances SQLite = conflit).
+- name: Supprimer les anciens containers Grafana standalone
+  ansible.builtin.command:
+    cmd: podman rm -f {{ item }}
+  loop:
+    - grafana
+    - cvat_grafana
+    - cvat-grafana
+  failed_when: false
+  changed_when: false
 
 # ── Activation de tous les services ───────────────────────────────────────────
 - name: Recharger systemd utilisateur
