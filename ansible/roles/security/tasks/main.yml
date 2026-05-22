@@ -196,19 +196,19 @@
   changed_when: false
   failed_when: false
 
-- name: Activer SELinux enforcing
-  ansible.builtin.command: setenforce 1
+# SELinux laissé en permissive — enforcing bloque Podman rootless + systemd user
+# et provoque des timeouts dans le playbook Ansible.
+- name: Garder SELinux en permissive
+  ansible.builtin.command: setenforce 0
   become: true
-  when:
-    - _selinux_status.stdout is defined
-    - _selinux_status.stdout != "Enforcing"
   failed_when: false
+  changed_when: false
 
-- name: Configurer SELinux enforcing au boot
+- name: Configurer SELinux permissive au boot
   ansible.builtin.lineinfile:
     path: /etc/selinux/config
     regexp: '^SELINUX='
-    line: 'SELINUX=enforcing'
+    line: 'SELINUX=permissive'
   become: true
   failed_when: false
 
