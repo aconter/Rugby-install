@@ -225,7 +225,7 @@
       },
       "targets": [{
         "datasource": {"type": "prometheus", "uid": "prometheus"},
-        "expr": "count(container_state{job=\"podman\"} == 1)",
+        "expr": "count(podman_container_info{job=\"podman\"})",
         "legendFormat": "",
         "refId": "A"
       }]
@@ -524,7 +524,7 @@
       },
       "targets": [{
         "datasource": {"type": "prometheus", "uid": "prometheus"},
-        "expr": "rate(container_cpu_seconds_total{job=\"podman\"}[5m]) * 100",
+        "expr": "rate(podman_container_cpu_seconds_total{job=\"podman\"}[5m]) * 100 * on(id) group_left(name) podman_container_info{job=\"podman\"}",
         "legendFormat": "{{name}}",
         "refId": "A"
       }]
@@ -560,7 +560,7 @@
       },
       "targets": [{
         "datasource": {"type": "prometheus", "uid": "prometheus"},
-        "expr": "container_memory_usage_bytes{job=\"podman\"}",
+        "expr": "podman_container_mem_usage_bytes{job=\"podman\"} * on(id) group_left(name) podman_container_info{job=\"podman\"}",
         "legendFormat": "{{name}}",
         "refId": "A"
       }]
@@ -669,40 +669,27 @@
       "datasource": {"type": "prometheus", "uid": "prometheus"},
       "fieldConfig": {
         "defaults": {
-          "color": {"mode": "thresholds"},
+          "color": {"mode": "fixed", "fixedColor": "green"},
           "custom": {
             "align": "auto",
             "cellOptions": {"type": "auto"},
             "inspect": false
           },
-          "mappings": [
-            {
-              "options": {
-                "0": {"color": "red", "index": 0, "text": "Arrêté"},
-                "1": {"color": "green", "index": 1, "text": "En cours"},
-                "2": {"color": "yellow", "index": 2, "text": "Pause"},
-                "3": {"color": "orange", "index": 3, "text": "Inconnu"}
-              },
-              "type": "value"
-            }
-          ],
+          "mappings": [],
           "thresholds": {"mode": "absolute", "steps": [{"color": "green", "value": null}]}
         },
         "overrides": [
           {
-            "matcher": {"id": "byName", "options": "Value"},
-            "properties": [
-              {"id": "custom.cellOptions", "value": {"type": "color-background"}},
-              {"id": "custom.width", "value": 120},
-              {"id": "displayName", "value": "État"}
-            ]
+            "matcher": {"id": "byName", "options": "Container"},
+            "properties": [{"id": "custom.width", "value": 250}]
           },
           {
-            "matcher": {"id": "byName", "options": "name"},
-            "properties": [
-              {"id": "displayName", "value": "Container"},
-              {"id": "custom.width", "value": 280}
-            ]
+            "matcher": {"id": "byName", "options": "Image"},
+            "properties": [{"id": "custom.width", "value": 350}]
+          },
+          {
+            "matcher": {"id": "byName", "options": "Pod"},
+            "properties": [{"id": "custom.width", "value": 150}]
           }
         ]
       },
@@ -714,7 +701,7 @@
       },
       "targets": [{
         "datasource": {"type": "prometheus", "uid": "prometheus"},
-        "expr": "container_state{job=\"podman\"}",
+        "expr": "podman_container_info{job=\"podman\"}",
         "legendFormat": "{{name}}",
         "instant": true,
         "refId": "A"
@@ -730,13 +717,19 @@
             "excludeByName": {
               "Time": true,
               "id": true,
-              "image": true,
+              "image_id": true,
               "job": true,
               "instance": true,
               "pod_id": true,
-              "__name__": true
+              "__name__": true,
+              "Value": true
             },
-            "renameByName": {}
+            "renameByName": {
+              "name": "Container",
+              "image": "Image",
+              "pod_name": "Pod",
+              "ports": "Ports"
+            }
           }
         }
       ]
