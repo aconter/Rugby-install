@@ -280,8 +280,9 @@
     content: |
       [containers]
       # Pas de nouveaux privilèges par défaut
-      no_hosts = true
-      default_ulimits = ["nofile=1024:1024"]
+      # no_hosts laissé à false (défaut) : Podman peuple /etc/hosts avec host.containers.internal
+      # ce qui permet à Grafana (bridge) d'atteindre Prometheus (host network) via ce nom DNS.
+      default_ulimits = ["nofile=65536:65536"]
 
       # Désactiver le setuid/setgid dans les containers
       no_new_privileges = true

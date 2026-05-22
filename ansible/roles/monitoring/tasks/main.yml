@@ -214,6 +214,43 @@
   changed_when: false
   failed_when: false
 
+# ── Provisioning Grafana (datasource + dashboard automatiques) ─────────────────
+# Grafana lit /etc/grafana/provisioning au démarrage → datasource et dashboard
+# injectés automatiquement, sans configuration manuelle dans l'UI.
+- name: Créer les répertoires de provisioning Grafana
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0755"
+  loop:
+    - "{{ monitoring_data_dir }}/grafana-provisioning"
+    - "{{ monitoring_data_dir }}/grafana-provisioning/datasources"
+    - "{{ monitoring_data_dir }}/grafana-provisioning/dashboards"
+
+- name: Déployer la datasource Prometheus
+  ansible.builtin.copy:
+    src: grafana-provisioning/datasources/prometheus.yaml
+    dest: "{{ monitoring_data_dir }}/grafana-provisioning/datasources/prometheus.yaml"
+    mode: "0644"
+
+- name: Déployer la config des dashboards
+  ansible.builtin.copy:
+    src: grafana-provisioning/dashboards/dashboard.yaml
+    dest: "{{ monitoring_data_dir }}/grafana-provisioning/dashboards/dashboard.yaml"
+    mode: "0644"
+
+- name: Déployer le dashboard Rugby AI
+  ansible.builtin.copy:
+    src: grafana-provisioning/dashboards/rugby-ai.json
+    dest: "{{ monitoring_data_dir }}/grafana-provisioning/dashboards/rugby-ai.json"
+    mode: "0644"
+
+- name: Fixer les permissions provisioning Grafana (UID 472 = grafana)
+  ansible.builtin.command: >
+    podman unshare chown -R 472:472 {{ monitoring_data_dir }}/grafana-provisioning
+  changed_when: false
+  failed_when: false
+
 # S'assurer qu'aucun service grafana standalone ne tourne (évite conflit de port)
 - name: Désactiver le service grafana systemd standalone si présent
   ansible.builtin.systemd:

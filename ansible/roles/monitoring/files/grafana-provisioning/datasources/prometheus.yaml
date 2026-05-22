@@ -1,0 +1,14 @@
+apiVersion: 1
+datasources:
+  - name: Prometheus
+    type: prometheus
+    uid: prometheus
+    access: proxy
+    # host.containers.internal → IP hôte vue depuis le container Podman rootless (pasta)
+    # Prometheus tourne en --net=host sur le VPS → accessible via ce nom DNS
+    url: http://host.containers.internal:9090
+    isDefault: true
+    editable: false
+    jsonData:
+      timeInterval: "30s"
+      queryTimeout: "60s"
