@@ -208,6 +208,12 @@
 # Pas de stripprefix Traefik : avec stripprefix, Grafana reçoit "/" et
 # redirige en boucle infinie vers ROOT_URL.
 
+- name: Fixer les permissions prometheus-data (UID 65534 = nobody dans le conteneur)
+  ansible.builtin.command: >
+    podman unshare chown -R 65534:65534 {{ monitoring_data_dir }}/prometheus-data
+  changed_when: false
+  failed_when: false
+
 - name: Fixer les permissions grafana-data (UID 472 = grafana dans le conteneur)
   ansible.builtin.command: >
     podman unshare chown -R 472:472 {{ monitoring_data_dir }}/grafana-data
