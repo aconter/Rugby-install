@@ -119,6 +119,9 @@ echo "=== CLÉ PRIVÉE (→ GitHub Secret) ===" && cat ~/.ssh/rugby_ai_ed25519
 ### 4b — Installer sur la machine (en tant qu'antoine)
 
 ```bash
+# Installer les dépendances système (absent sur AlmaLinux 10 minimal)
+sudo dnf install -y tar gzip curl
+
 # Version courante du runner
 RUNNER_VERSION=$(curl -s https://api.github.com/repos/actions/runner/releases/latest \
   | grep tag_name | cut -d'"' -f4 | cut -c2-)
@@ -127,6 +130,9 @@ RUNNER_VERSION=$(curl -s https://api.github.com/repos/actions/runner/releases/la
 mkdir -p ~/actions-runner && cd ~/actions-runner
 curl -sL "https://github.com/actions/runner/releases/download/v${RUNNER_VERSION}/actions-runner-linux-x64-${RUNNER_VERSION}.tar.gz" \
   | tar xz
+
+# Installer les dépendances .NET du runner si message "Libicu's dependencies is missing"
+sudo ./bin/installdependencies.sh
 
 # Configurer (remplacer <TOKEN> par le token copié)
 ./config.sh \
