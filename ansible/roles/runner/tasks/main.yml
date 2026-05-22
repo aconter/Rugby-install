@@ -61,12 +61,20 @@
   changed_when: false
   failed_when: false
 
+# svc.sh n'existe que si config.sh a été exécuté (token fourni).
+# Sans token (re-provisioning), le runner est déjà configuré et tourne —
+# on vérifie juste que svc.sh existe avant de tenter l'install.
+- name: Vérifier si svc.sh existe (runner déjà configuré)
+  ansible.builtin.stat:
+    path: "{{ runner_dir }}/svc.sh"
+  register: runner_svc_sh
+
 - name: Installer le service systemd du runner
   ansible.builtin.command: "{{ runner_dir }}/svc.sh install {{ runner_user }}"
   args:
     chdir: "{{ runner_dir }}"
   become: true
-  when: runner_runner_installed.stat.exists or runner_token | length > 0
+  when: runner_svc_sh.stat.exists
   register: runner_svc_install
   changed_when: runner_svc_install.rc == 0
   # "exists" dans stderr = service déjà installé → pas une erreur
