@@ -133,14 +133,54 @@
       WantedBy=default.target
 
 # ── Fail2ban Exporter ─────────────────────────────────────────────────────────
-# Expose le nombre de bans fail2ban par jail
-- name: Installer fail2ban-exporter (Python)
-  ansible.builtin.pip:
-    name: fail2ban-prometheus-exporter
-    executable: pip3.12
-    state: present
+# Expose le nombre de bans fail2ban par jail via un script Python minimal.
+# Le package PyPI fail2ban-prometheus-exporter n'existe plus → script custom.
+- name: Déployer le script fail2ban-exporter
+  ansible.builtin.copy:
+    dest: /usr/local/bin/fail2ban-exporter
+    mode: "0755"
+    content: |
+      #!/usr/bin/env python3
+      """Minimal fail2ban Prometheus exporter."""
+      import subprocess, re
+      from http.server import HTTPServer, BaseHTTPRequestHandler
+
+      def get_metrics():
+          out = []
+          try:
+              r = subprocess.run(['sudo','fail2ban-client','status'], capture_output=True, text=True, timeout=5)
+              m = re.search(r'Jail list:\s+(.+)', r.stdout)
+              if not m:
+                  return out
+              for jail in [j.strip() for j in m.group(1).split(',')]:
+                  r2 = subprocess.run(['sudo','fail2ban-client','status', jail], capture_output=True, text=True, timeout=5)
+                  for pat, metric in [
+                      (r'Currently failed:\s+(\d+)', 'fail2ban_jail_failed_count'),
+                      (r'Currently banned:\s+(\d+)',  'fail2ban_jail_banned_count'),
+                      (r'Total failed:\s+(\d+)',      'fail2ban_jail_total_failed_count'),
+                      (r'Total banned:\s+(\d+)',       'fail2ban_jail_total_banned_count'),
+                  ]:
+                      mv = re.search(pat, r2.stdout)
+                      if mv:
+                          out.append(f'{metric}{{jail="{jail}"}} {mv.group(1)}')
+          except Exception as e:
+              out.append(f'# error: {e}')
+          return out
+
+      class H(BaseHTTPRequestHandler):
+          def do_GET(self):
+              if self.path == '/metrics':
+                  body = '\n'.join(get_metrics()) + '\n'
+                  self.send_response(200)
+                  self.send_header('Content-Type','text/plain; version=0.0.4')
+                  self.end_headers()
+                  self.wfile.write(body.encode())
+              else:
+                  self.send_response(404); self.end_headers()
+          def log_message(self, *a): pass
+
+      HTTPServer(('0.0.0.0', 9191), H).serve_forever()
   become: true
-  failed_when: false
 
 - name: Créer le service fail2ban Exporter
   ansible.builtin.copy:
@@ -153,9 +193,7 @@
 
       [Service]
       Type=simple
-      ExecStart=/usr/local/bin/fail2ban-exporter \
-        --port 9191 \
-        --socket /var/run/fail2ban/fail2ban.sock
+      ExecStart=/usr/local/bin/fail2ban-exporter
       Restart=on-failure
       RestartSec=30
 

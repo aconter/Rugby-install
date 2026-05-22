@@ -702,33 +702,35 @@
       "targets": [{
         "datasource": {"type": "prometheus", "uid": "prometheus"},
         "expr": "podman_container_info{job=\"podman\"}",
-        "legendFormat": "{{name}}",
         "instant": true,
+        "format": "table",
         "refId": "A"
       }],
       "transformations": [
-        {
-          "id": "labelsToFields",
-          "options": {"mode": "columns", "valueLabel": "name"}
-        },
         {
           "id": "organize",
           "options": {
             "excludeByName": {
               "Time": true,
+              "Value": true,
+              "__name__": true,
               "id": true,
               "image_id": true,
-              "job": true,
               "instance": true,
-              "pod_id": true,
-              "__name__": true,
-              "Value": true
+              "job": true,
+              "pod_id": true
             },
             "renameByName": {
               "name": "Container",
               "image": "Image",
               "pod_name": "Pod",
               "ports": "Ports"
+            },
+            "indexByName": {
+              "name": 0,
+              "image": 1,
+              "pod_name": 2,
+              "ports": 3
             }
           }
         }
