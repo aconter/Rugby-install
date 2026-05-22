@@ -89,8 +89,8 @@
         --cap-add=SYS_TIME \
         --memory=128m --pids-limit=50 \
         -v /:/host:ro,rslave \
-        -v /run/systemd:/run/systemd:ro,z \
-        -v /run/dbus/system_bus_socket:/run/dbus/system_bus_socket:ro,z \
+        -v /run/systemd:/run/systemd:ro \
+        -v /run/dbus/system_bus_socket:/run/dbus/system_bus_socket:ro \
         docker.io/prom/node-exporter:latest \
         --path.rootfs=/host \
         --collector.systemd \
