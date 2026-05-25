@@ -118,6 +118,7 @@ flowchart LR
 
 | Phase | Statut | Responsable | Avancement | Critère de passage |
 |-------|--------|-------------|-----------|-------------------|
+| Phase 0 — Infrastructure VPS | ✅ Terminé | Antoine | CVAT + Grafana + Monitoring | — |
 | Phase 1 — Annotation équipes | 🔄 En cours | Antoine + Louis | 20 / 300 frames | 300 frames annotées |
 | Phase 2 — Entraînement équipes | ⏳ Attente Phase 1 | Antoine | — | mAP50 > 0.70 |
 | Phase 3 — Ballon | ⏳ Attente Phase 2 | Antoine + Louis | — | mAP50 ballon > 0.55 |
@@ -276,6 +277,6 @@ for l in json.load(sys.stdin):
 | Ressource | URL / commande |
 |-----------|---------------|
 | CVAT | `http://<IP>:8080` — mot de passe : demander à Antoine |
-| Grafana | `http://<IP>:3000` — mot de passe : demander à Antoine |
+| Grafana | `http://<IP>:8080/grafana` — mot de passe : demander à Antoine |
 | GitHub repo | https://github.com/aconter/Rugby-install |
 | Vast.ai | Compte Antoine — loué uniquement pour les runs |
