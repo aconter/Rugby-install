@@ -50,10 +50,25 @@ jobs:
           fi
           echo "✅ Vidéo trouvée : $(du -h "$HOME/rugby-videos/${{ inputs.video }}" | cut -f1)"
 
-      - name: Lancer la pré-annotation
+      - name: Convertir en 5 fps
         run: |
+          SRC="$HOME/rugby-videos/${{ inputs.video }}"
           STEM="${{ inputs.video }}"
           STEM="${STEM%.*}"
+          DEST="$HOME/rugby-videos/${STEM}_5fps.mp4"
+          if [ -f "$DEST" ]; then
+            echo "✅ Version 5fps déjà présente : $DEST"
+          else
+            echo "⚙️  Conversion en 5fps…"
+            ffmpeg -i "$SRC" -vf fps=5 -c:v libx264 -crf 23 -an "$DEST" -y
+            echo "✅ Converti : $(du -h "$DEST" | cut -f1)"
+          fi
+          echo "VIDEO_5FPS=${STEM}_5fps.mp4" >> "$GITHUB_ENV"
+
+      - name: Lancer la pré-annotation
+        run: |
+          VIDEO="$VIDEO_5FPS"
+          STEM="${VIDEO%.*}"
           OUTPUT="$HOME/rugby-ai/data/outputs/${STEM}_cvat.json"
 
           podman run --rm \
@@ -63,7 +78,7 @@ jobs:
             -v "${{ github.workspace }}/scripts:/scripts:ro" \
             rugby-ai/pipeline:latest \
             /scripts/preannotate.py \
-              "/videos/${{ inputs.video }}" \
+              "/videos/$VIDEO" \
               --step ${{ inputs.step }} \
               --conf ${{ inputs.confidence }} \
               --model ${{ inputs.model }} \
@@ -71,8 +86,8 @@ jobs:
 
       - name: Résumé et instructions
         run: |
-          STEM="${{ inputs.video }}"
-          STEM="${STEM%.*}"
+          VIDEO="$VIDEO_5FPS"
+          STEM="${VIDEO%.*}"
           OUTPUT="$HOME/rugby-ai/data/outputs/${STEM}_cvat.json"
 
           echo ""
