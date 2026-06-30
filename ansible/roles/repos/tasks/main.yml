@@ -27,6 +27,8 @@
     path: "{{ item }}"
     state: directory
     mode: "0755"
+    owner: "{{ ansible_user_id }}"
+    group: "{{ ansible_user_id }}"
   loop: "{{ data_dirs }}"
 
 - name: Lien symbolique raw_videos → ~/rugby-videos
