@@ -13,6 +13,7 @@
 | Installer la machine de zéro | [Guide Opérateur](GUIDE-OPERATEUR.md) |
 | Comprendre l'architecture technique | [Documentation](DOCUMENTATION.md) |
 | Comprendre les phases IA (détection, tracking, re-ID) | [Roadmap IA](ROADMAP-IA.md) |
+| Paramètres pré-annotation CVAT et historique des réglages | [Pré-annotation](PREANNOTATION.md) |
 | Comprendre l'analyse des données joueurs | [Analyse données](ANALYSE-DONNEES.md) |
 | Voir le workflow complet quand le projet est fini | [Workflow utilisation](WORKFLOW-UTILISATION.md) |
 | Rejoindre le projet pour annoter | [Guide Louis](LOUIS.md) |
