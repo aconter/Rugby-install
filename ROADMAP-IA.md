@@ -419,6 +419,143 @@ Après : n°10  → "Ouvreur - 7.2 km parcourus - 68% côté droit"
 
 ---
 
+## Phase 5b — Homographie terrain (pixels → mètres)
+
+### Pourquoi c'est indispensable
+
+Les coordonnées issues du tracking YOLO sont en **pixels** dans l'image caméra.
+Pour calculer des distances réelles et des heatmaps sur le terrain, il faut les convertir en **mètres** sur le terrain réel.
+
+```
+Pixel (320, 450) dans l'image  →  Position (34m, 22m) sur le terrain
+```
+
+**Le problème du zoom dynamique :**
+Quand la caméra zoome ou se déplace, les mêmes pixels ne correspondent plus aux mêmes mètres.
+Une homographie fixe (calculée une seule fois) devient fausse dès que la caméra bouge.
+
+---
+
+### Approche 1 — Homographie fixe (caméra statique)
+
+Calibrer une seule fois en début de match :
+
+```python
+import cv2
+import numpy as np
+
+# 4 points connus dans l'image (pixels)
+pts_image = np.float32([
+    [120, 380],   # coin 22m gauche
+    [980, 380],   # coin 22m droite
+    [120, 180],   # coin mi-temps gauche
+    [980, 180],   # coin mi-temps droite
+])
+
+# 4 points correspondants sur le terrain (mètres)
+pts_terrain = np.float32([
+    [0,  22],
+    [68, 22],
+    [0,  50],
+    [68, 50],
+])
+
+H, _ = cv2.findHomography(pts_image, pts_terrain)
+
+# Convertir une position joueur pixels → mètres
+def pixel_to_meters(px, py, H):
+    pt = np.array([[[px, py]]], dtype=np.float32)
+    return cv2.perspectiveTransform(pt, H)[0][0]
+```
+
+**Avantage :** simple, rapide, pas de recalcul.
+**Limite :** inexact dès que la caméra zoom ou pan.
+
+---
+
+### Approche 2 — Homographie dynamique (caméra mobile) ← à développer
+
+Recalculer l'homographie à chaque frame en détectant les lignes du terrain automatiquement.
+
+**Pipeline par frame :**
+```
+Frame → Détection lignes terrain (Hough / modèle entraîné)
+      → Identification intersections (coins 22m, mi-temps, en-but)
+      → Calcul homographie frame par frame
+      → Conversion positions joueurs pixels → mètres
+```
+
+**Détection des lignes avec OpenCV :**
+```python
+def detect_field_lines(frame):
+    gray  = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+    edges = cv2.Canny(gray, 50, 150)
+    lines = cv2.HoughLinesP(edges, 1, np.pi/180,
+                             threshold=100, minLineLength=100, maxLineGap=10)
+    return lines
+```
+
+**Identification des intersections :**
+Les lignes blanches du terrain forment une grille connue (22m, 50m, en-but, touches).
+En trouvant les intersections et en les associant aux coordonnées réelles connues,
+on peut recalculer H à chaque frame.
+
+**Stratégie pratique :**
+- Calculer H toutes les 10 frames (pas besoin de frame par frame)
+- Si les lignes ne sont pas détectables (plan serré, ruck) → utiliser le H de la frame précédente
+- Seuil de confiance : si moins de 4 points détectés → fallback H précédent
+
+---
+
+### Approche 3 — Modèle entraîné sur lignes terrain (Phase avancée)
+
+Si l'approche Hough n'est pas assez robuste (gazon abîmé, lignes peu visibles) :
+- Entraîner un modèle de segmentation sur les lignes de terrain rugby
+- Plus robuste aux conditions de terrain difficiles
+- Nécessite ~200 frames annotées avec les lignes
+
+---
+
+### Précision attendue
+
+| Approche | Précision position | Complexité |
+|----------|-------------------|------------|
+| Homographie fixe | ± 2-3m | Facile |
+| Homographie dynamique (Hough) | ± 0.5-1m | Moyenne |
+| Modèle segmentation | ± 0.2-0.5m | Difficile |
+
+> Pour les heatmaps et distances Phase 6 : ± 1m est largement suffisant.
+> Pour de la tactique fine (position exacte à la touche) : viser ± 0.5m.
+
+---
+
+### Intégration dans le JSON de tracking
+
+Une fois l'homographie calculée, les coordonnées terrain sont ajoutées au JSON :
+
+```json
+{
+  "frame": 1250,
+  "players": [
+    {
+      "id": 7, "number": 10,
+      "bbox_px": [120, 80, 160, 220],
+      "position_m": { "x": 34.2, "y": 22.7 }
+    }
+  ]
+}
+```
+
+---
+
+### Critères de succès Phase 5b
+- [ ] Homographie fixe calibrée sur chaque vidéo (points de référence définis)
+- [ ] Conversion pixels → mètres fonctionnelle pour Phase 6
+- [ ] Homographie dynamique (Hough) opérationnelle sur caméra mobile
+- [ ] Précision ± 1m validée sur terrain 105×68m
+
+---
+
 ## Phase 6 — Analyse statistique
 
 ### Objectif
@@ -493,6 +630,7 @@ Les joueurs sont identifiés par leur vrai numéro grâce à la Phase 5.
 | 3 — Ballon | 1h annotation + 1h entraînement | CPU suffit |
 | 4 — Re-identification | 1 journée dev | GPU conseillé |
 | 5 — Numéros de maillot | 15 min (manuel) ou 1 semaine (auto) | CPU suffit |
+| 5b — Homographie terrain | 1 jour (fixe) ou 3 jours (dynamique) | CPU suffit |
 | 6 — Stats et analyse | 2-3 jours dev | CPU suffit |
 
-**Investissement total estimé : 3-4 semaines de travail réparti.**
+**Investissement total estimé : 4-5 semaines de travail réparti.**
