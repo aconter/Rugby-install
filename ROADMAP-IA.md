@@ -37,11 +37,13 @@ les deux équipes, les arbitres, et détecter tous les joueurs visibles.
 
 GitHub Actions → **Pré-annoter une vidéo** :
 ```
-video      : MARMANDE-NANTES_5fps.mp4
+video      : <nom_de_la_video>.mp4
 step       : 10
-confidence : 0.35
+confidence : 0.10
 model      : yolov8n.pt
 ```
+
+> Paramètres validés sur RCO-SC GRAULHET — voir [PREANNOTATION.md](PREANNOTATION.md) pour le détail des réglages.
 
 **2. Importer dans CVAT**
 ```

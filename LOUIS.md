@@ -49,7 +49,7 @@ Demande à Antoine :
 | Outil | URL | À quoi ça sert |
 |-------|-----|----------------|
 | **CVAT** | `http://<IP>:8080` | Annoter les vidéos manuellement |
-| **Grafana** | `http://<IP>:3000` | Surveiller l'état de la machine |
+| **Grafana** | `http://<IP>:8080/grafana` | Surveiller l'état de la machine |
 | **GitHub Actions** | github.com/aconter/Rugby-install/actions | Lancer les traitements automatiques |
 
 ---
@@ -71,13 +71,13 @@ On utilise un modèle YOLOv8 générique pour pré-remplir les boîtes automatiq
 
 GitHub Actions → **Pré-annoter une vidéo** :
 ```
-video      : MARMANDE-NANTES_5fps.mp4
+video      : <nom_de_la_video>.mp4
 step       : 10          ← 1 frame sur 10 sera annotée
-confidence : 0.35        ← seuil de détection
+confidence : 0.10        ← seuil de détection (validé)
 model      : yolov8n.pt  ← modèle générique
 ```
 
-→ Produit un fichier `MARMANDE-NANTES_5fps_cvat.json` sur le serveur.
+→ Produit un fichier `<video>_5fps_cvat.json` sur le serveur.
 
 ---
 
@@ -85,11 +85,10 @@ model      : yolov8n.pt  ← modèle générique
 
 ```
 1. Aller sur http://<IP>:8080
-2. Ouvrir le projet "Rugby IA"
-3. Ouvrir le task "07/05"
-4. Cliquer sur Actions (en haut à droite)
-5. Upload annotations → COCO 1.0
-6. Sélectionner le fichier _cvat.json
+2. Aller dans Tasks → ouvrir le task de la vidéo
+3. Cliquer sur Actions (⋮) → Import annotations
+4. Format : COCO 1.0
+5. Sélectionner le fichier _cvat.json téléchargé depuis le serveur
 ```
 
 Les boîtes apparaissent automatiquement sur toutes les frames détectées.
@@ -99,7 +98,7 @@ Toutes les boîtes sont en `player_team1` par défaut — c'est normal, c'est à
 
 ### Étape 3 — Corriger les annotations dans CVAT
 
-**Ouvre le Job #4** en cliquant dessus.
+**Ouvre le Job** en cliquant dessus (il n'y en a qu'un par task).
 
 #### Navigation dans les frames
 
@@ -489,7 +488,7 @@ pour produire des stats utiles pour un coach.
 ```
 [ ] 1. Demander à Antoine : IP serveur + mot de passe CVAT + accès GitHub repo
 [ ] 2. Ouvrir CVAT : http://<IP>:8080 → se connecter
-[ ] 3. Aller dans Projet "Rugby IA" → Task "07/05" → Job #4
+[ ] 3. Aller dans Tasks → ouvrir le task de la vidéo → cliquer sur le Job
 [ ] 4. Activer "Only annotated frames" (filtre en bas)
 [ ] 5. Sur chaque frame : changer team1→team2 pour l'équipe adverse
 [ ] 6. Changer team1→referee pour les arbitres

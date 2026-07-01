@@ -161,8 +161,9 @@ rugby-ai-bootstrap/
 │   ├── Containerfile.pipeline   ← Image YOLOv8 + PyTorch + ffmpeg
 │   └── Containerfile.dashboard  ← Image dashboard stats
 │
-└── grafana-dashboards/
-    └── podman-containers.json   ← Dashboard Grafana complet
+└── scripts/
+    ├── preannotate.py           ← Script pré-annotation YOLO → JSON CVAT
+    └── generate_report.py       ← Génération rapport PDF coach (matplotlib)
 ```
 
 ---
@@ -236,7 +237,7 @@ system → ssh_keys → podman → repos → images → runner → security → 
 |-----------|--------|-------------|
 | `video` | — | Nom du fichier dans `~/rugby-videos/` |
 | `step` | `10` | Annoter 1 frame sur N (10 = rapide, 5 = plus précis) |
-| `confidence` | `0.35` | Seuil de confiance (0.2 = plus de détections, 0.5 = moins de faux positifs) |
+| `confidence` | `0.10` | Seuil de confiance — voir [PREANNOTATION.md](PREANNOTATION.md) pour le détail |
 | `model` | `yolov8n.pt` | Modèle YOLOv8 (n=rapide, m=précis) |
 
 **Résultat :** `~/rugby-ai/data/outputs/<video>_cvat.json`
@@ -796,138 +797,10 @@ systemctl --user restart mlflow
 
 ## 13. Phase 5 — Reconnaissance des numéros de maillot
 
-> Phase 5 est la **fonctionnalité centrale du produit commercial**.
-> Elle transforme des IDs arbitraires (ID=3) en vrais numéros de maillot (n°10),
-> rendant les rapports directement lisibles et exploitables par un coach.
-> Phase 6 (stats) consomme ce mapping pour produire les heatmaps et distances par joueur nommé.
+> Détail complet dans [ROADMAP-IA.md](ROADMAP-IA.md) — Phase 5.
 
----
-
-### Pourquoi c'est difficile
-
-| Problème | Impact |
-|---------|--------|
-| Numéro = ~30×20 pixels dans l'image | Trop petit pour OCR générique |
-| Flou de mouvement | Chiffres illisibles sur 80% des frames |
-| Numéro dans le dos ou de face | Pas toujours visible |
-| Joueurs superposés | Numéro caché |
-| Éclairage variable (soleil, ombre) | Contraste insuffisant |
-
----
-
-### Solution immédiate — Mapping manuel
-
-Créer un fichier `players.json` une fois par match (15-30 min) :
-
-```json
-{
-  "match": "MARMANDE-NANTES_5fps.mp4",
-  "team1": { "3": 10, "7": 4, "12": 15, "1": 1 },
-  "team2": { "5": 9,  "8": 1, "11": 7,  "2": 13 }
-}
-```
-
-Clé = ID StrongSORT, valeur = numéro de maillot réel.
-
-Chemin : `~/rugby-ai/data/outputs/<nom_match>/players.json`
-
----
-
-### Solution automatique — OCR avec vote
-
-**1. Extraction des crops joueurs**
-
-```python
-# Pour chaque frame trackée, extraire la zone numéro (milieu du dos)
-x1, y1, x2, y2 = bbox
-crop = frame[y1:y2, x1:x2]
-h, w = crop.shape[:2]
-number_zone = crop[int(h*0.3):int(h*0.7), int(w*0.2):int(w*0.8)]
-```
-
-**2. OCR sur les crops**
-
-| Outil | Précision | Notes |
-|-------|-----------|-------|
-| **EasyOCR** | ⭐⭐ | Faux positifs fréquents |
-| **PaddleOCR** | ⭐⭐⭐ | Meilleure sur petits textes |
-| **Modèle custom** | ⭐⭐⭐⭐ | Entraîné sur crops rugby |
-
-```python
-import easyocr
-reader = easyocr.Reader(['en'])
-result = reader.readtext(number_zone, allowlist='0123456789')
-# → [([[x,y],[x,y]], '10', 0.92)]
-```
-
-**3. Vote sur 30 frames** (robustesse)
-
-```python
-votes = {}  # {player_id: {numéro: nb_votes}}
-for player_id, crop in detections:
-    number = ocr_read(crop)
-    if number and confidence > 0.7:
-        votes[player_id][number] = votes[player_id].get(number, 0) + 1
-final_mapping = {pid: max(v, key=v.get) for pid, v in votes.items()}
-```
-
-**4. Optimisation performance**
-
-Traiter uniquement les **5 premières minutes** de vidéo (coup d'envoi = joueurs bien visibles) :
-- 750 crops × 100ms = **75 secondes** sur CPU
-- Évite de traiter les 28 000 frames du match entier
-
----
-
-### Modèle custom (si OCR générique insuffisant)
-
-Si EasyOCR/PaddleOCR ne sont pas assez précis (< 80%) :
-
-1. **Annoter 500 crops de maillots dans CVAT** (label = numéro visible)
-2. Fine-tuner un modèle de **classification 15 classes** (numéros 1 à 15)
-3. Entraîner sur Vast.ai GPU (~30 min)
-
-Structure dataset CVAT pour Phase 5 :
-```
-crops_maillots/
-├── 1/   ← crops où numéro 1 est visible
-├── 2/
-├── ...
-└── 15/
-```
-
----
-
-### Intégration Phase 6
-
-Avec `players.json` disponible, toutes les stats Phase 6 utilisent les vrais numéros :
-
-```
-Avant : "ID=3  — 7.2 km parcourus — zone D"
-Après : "n°10  — 7.2 km parcourus — 68% côté droit"
-```
-
----
-
-### Script OCR (à créer)
-
-```
-scripts/ocr_jersey.py
-  --tracking  data/outputs/<match>/tracks.json
-  --video     videos/<match>.mp4
-  --output    data/outputs/<match>/players.json
-  --minutes   5          ← traiter uniquement les 5 premières minutes
-  --confidence 0.7       ← seuil confiance OCR
-```
-
----
-
-### Critères de succès Phase 5
-
-- [ ] Mapping manuel disponible pour chaque match analysé
-- [ ] OCR automatique : précision > 80% sur frames nettes
-- [ ] Taux de reconnaissance > 60% sur l'ensemble du match
-- [ ] Stats Phase 6 affichent les vrais numéros de maillot
+**Résumé :** Phase 5 associe chaque ID de tracking au vrai numéro de maillot.
+Sans elle : "ID=3 a parcouru 7 km". Avec elle : "Le n°10 a parcouru 7 km".
 
 ---
 
