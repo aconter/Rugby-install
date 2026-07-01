@@ -43,6 +43,11 @@ on:
         required: false
         default: '1.5'
         type: string
+      deblur_gamma:
+        description: 'Gamma >1 éclaircit, <1 assombrit — utile pour contre-jour (défaut: 1.1)'
+        required: false
+        default: '1.1'
+        type: string
 
 jobs:
   preannotate:
@@ -96,7 +101,8 @@ jobs:
               /scripts/deblur.py \
                 "/videos/$VIDEO_5FPS" \
                 --output "/videos/${STEM}_net.mp4" \
-                --strength ${{ inputs.deblur_strength }}
+                --strength ${{ inputs.deblur_strength }} \
+                --gamma ${{ inputs.deblur_gamma }}
             echo "✅ Déflouté : $(du -h "$DEST" | cut -f1)"
           fi
           echo "VIDEO_FINAL=${STEM}_net.mp4" >> "$GITHUB_ENV"
