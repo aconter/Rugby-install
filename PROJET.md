@@ -13,8 +13,8 @@ gantt
     axisFormat  %d/%m
 
     section Phase 1 · Annotation
-    Antoine · frames 0→150          :active, p1a, 2026-05-18, 14d
-    Louis · frames 150→300          :active, p1l, 2026-05-18, 21d
+    Antoine · frames 0→150          :active, p1a, 2026-07-01, 14d
+    Louis · frames 150→300          :active, p1l, 2026-07-01, 21d
     Export CVAT + split train/val   :p1e, after p1l, 2d
 
     section Phase 2 · Entraînement équipes
@@ -35,10 +35,13 @@ gantt
     Annotation 500 crops (Louis)    :p5a, after p4v, 21d
     Validation OCR > 80%            :p5v, after p5o, 5d
 
+    section Phase 5b · Homographie
+    Homographie fixe (calibration)  :p5bh, after p4v, 2d
+    Homographie dynamique (Hough)   :p5bd, after p5bh, 5d
+
     section Phase 6 · Stats
     Scripts Python heatmaps/km      :p6s, after p5v, 14d
-    Dashboard Grafana/Jupyter       :p6d, after p6s, 7d
-    Rapport PDF coach               :p6r, after p6d, 7d
+    Rapport PDF coach               :p6r, after p6s, 7d
 
     section MVP
     Premier club test               :milestone, mvp, after p6r, 0d
@@ -74,13 +77,13 @@ gantt
 ## Avancement Phase 1 — Annotation
 
 ```mermaid
-pie title Annotation Phase 1 — État (18/05/2026)
+pie title Annotation Phase 1 — État (01/07/2026)
     "Annoté et validé" : 20
-    "En cours" : 30
-    "Restant" : 250
+    "En cours" : 0
+    "Restant" : 280
 ```
 
-> Mettre à jour les valeurs (`20 / 30 / 250`) à chaque session d'annotation.
+> Mettre à jour les valeurs à chaque session d'annotation.
 
 ---
 
@@ -88,27 +91,34 @@ pie title Annotation Phase 1 — État (18/05/2026)
 
 ```mermaid
 flowchart LR
+    P0["⚙️ Phase 0\nInfrastructure\nVPS"]
     P1["📋 Phase 1\nAnnotation\n300 frames"]
     P2["🧠 Phase 2\nEntraînement\néquipes"]
     P3["⚽ Phase 3\nBallon\n100 frames"]
     P4["🔄 Phase 4\nRe-ID\nStrongSORT"]
     P5["🔢 Phase 5\nNuméros\nmaillot"]
+    P5b["📐 Phase 5b\nHomographie\nterrain"]
     P6["📊 Phase 6\nStats &\nHeatmaps"]
     MVP["🏆 MVP\nPremier club"]
 
-    P1 -->|"mAP50 > 0.70"| P2
-    P2 -->|"modèle équipes ok"| P3
+    P0 -->|"CVAT + monitoring ok"| P1
+    P1 -->|"300 frames annotées"| P2
+    P2 -->|"mAP50 > 0.70"| P3
     P3 -->|"mAP50 ballon > 0.55"| P4
     P4 -->|"re-ID > 70%"| P5
+    P4 -->|"tracking ok"| P5b
     P5 -->|"players.json"| P6
+    P5b -->|"pixels → mètres"| P6
     P6 --> MVP
 
+    style P0 fill:#90EE90,color:#000
     style P1 fill:#ffd700,color:#000
-    style P2 fill:#90EE90,color:#000
-    style P3 fill:#87CEEB,color:#000
-    style P4 fill:#DDA0DD,color:#000
-    style P5 fill:#FFA07A,color:#000
-    style P6 fill:#98FB98,color:#000
+    style P2 fill:#d3d3d3,color:#000
+    style P3 fill:#d3d3d3,color:#000
+    style P4 fill:#d3d3d3,color:#000
+    style P5 fill:#d3d3d3,color:#000
+    style P5b fill:#d3d3d3,color:#000
+    style P6 fill:#d3d3d3,color:#000
     style MVP fill:#FFD700,color:#000
 ```
 
@@ -118,13 +128,14 @@ flowchart LR
 
 | Phase | Statut | Responsable | Avancement | Critère de passage |
 |-------|--------|-------------|-----------|-------------------|
-| Phase 0 — Infrastructure VPS | ✅ Terminé | Antoine | CVAT + Grafana + Monitoring | — |
-| Phase 1 — Annotation équipes | 🔄 En cours | Antoine + Louis | 20 / 300 frames | 300 frames annotées |
+| Phase 0 — Infrastructure VPS | ✅ Terminé | Antoine | CVAT + Grafana + Monitoring + pipeline qualité vidéo | — |
+| Phase 1 — Annotation équipes | 🔄 En cours | Antoine + Louis | ~20 / 300 frames | 300 frames annotées |
 | Phase 2 — Entraînement équipes | ⏳ Attente Phase 1 | Antoine | — | mAP50 > 0.70 |
 | Phase 3 — Ballon | ⏳ Attente Phase 2 | Antoine + Louis | — | mAP50 ballon > 0.55 |
 | Phase 4 — Re-ID StrongSORT | ⏳ Attente Phase 3 | Antoine | — | Re-ID > 70% |
 | Phase 5 — Numéros maillot | ⏳ Attente Phase 4 | Antoine + Louis | — | OCR > 80% |
-| Phase 6 — Stats et heatmaps | ⏳ Attente Phase 5 | Antoine | — | Dashboard + rapport |
+| Phase 5b — Homographie terrain | ⏳ Attente Phase 4 | Antoine | — | Précision ± 1m |
+| Phase 6 — Stats et heatmaps | ⏳ Attente Phase 5 + 5b | Antoine | — | Rapport PDF coach |
 
 ---
 
