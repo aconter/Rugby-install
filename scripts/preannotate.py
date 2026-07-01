@@ -90,6 +90,8 @@ def preannotate(video_path: str, step: int, conf: float, model_name: str) -> dic
                 classes=[COCO_PERSON, COCO_SPORTS_BALL],
                 conf=conf,
                 iou=0.10,
+                max_det=35,
+                agnostic_nms=True,
                 verbose=False,
             )[0]
 
