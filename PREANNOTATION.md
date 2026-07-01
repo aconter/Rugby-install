@@ -69,6 +69,39 @@
 
 ---
 
+## Pipeline qualité vidéo (avant YOLO)
+
+Le script `scripts/deblur.py` améliore automatiquement la vidéo avant la détection.
+Il tourne dans le container pipeline — aucune dépendance à installer.
+
+| Étape | Technique | Paramètre | Effet |
+|-------|-----------|-----------|-------|
+| 1 | White balance (gray world) | automatique | Couleurs cohérentes quelle que soit la lumière outdoor |
+| 2 | Saturation boost | `--saturation` (défaut 1.3) | Maillots plus distincts → team1/team2 mieux séparés |
+| 3 | Bilateral filter | automatique | Débruite sans flouter les contours des joueurs |
+| 4 | Unsharp masking | `--strength` (défaut 1.5) | Accentue les détails et numéros de maillot |
+| 5 | CLAHE | automatique | Corrige les zones soleil/ombre sur le terrain |
+| 6 | Gamma correction | `--gamma` (défaut 1.1) | Légère clarification pour le contre-jour |
+
+### Paramètres workflow
+
+| Paramètre | Défaut | Quand changer |
+|-----------|--------|---------------|
+| `deblur` | `true` | Mettre `false` si vidéo déjà nette |
+| `deblur_strength` | `1.5` | Monter à `2.0-2.5` si vidéo très floue |
+| `deblur_gamma` | `1.1` | Monter à `1.3-1.5` si vidéo sombre / contre-jour |
+| `deblur_saturation` | `1.3` | Monter à `1.5-1.8` si maillots très similaires |
+
+### Relancer le traitement sur une vidéo existante
+
+Si tu changes les paramètres, supprime le cache pour forcer le recalcul :
+```bash
+ssh antoine@78.46.241.245 "rm ~/rugby-videos/<VIDEO>_5fps_net.mp4"
+```
+Puis relance le workflow normalement.
+
+---
+
 ## Procédure complète pré-annotation
 
 ```
